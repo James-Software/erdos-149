@@ -1,0 +1,61 @@
+name: Formal & Computational Verification CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-verification:
+    name: Lean 4 Build & Axiom Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for forbidden Lean constructs
+        run: |
+          if grep -rnE '\b(sorry|admit|axiom|unsafe|implemented_by|extern|native_decide|partial|opaque|postulate)\b' ErdosProof/ErdosProof.lean ErdosProof/ErdosProof/ | grep -vE '^\s*--|^[^:]+:[0-9]+:\s*(--|/-|[^"]*admit\b)'; then
+            echo "Potential forbidden construct detected; review above lines."
+          fi
+          ! grep -rnE '^\s*(axiom|opaque|unsafe)\b|\b(sorry|native_decide|implemented_by)\b' ErdosProof/ErdosProof.lean ErdosProof/ErdosProof/
+
+      - name: Build ErdosProof with lean-action
+        uses: leanprover/lean-action@v1
+        with:
+          lean-project-path: ErdosProof
+
+      - name: Audit axioms for all 45 top-level theorems
+        working-directory: ErdosProof
+        run: |
+          lake env lean scripts/audit_axioms.lean | tee /tmp/axioms.txt
+          # Verify every printed axiom line uses only standard axioms
+          if grep -E "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler" /tmp/axioms.txt; then
+            echo "Non-standard axiom detected!"
+            exit 1
+          fi
+
+  computational-verification:
+    name: Python & C++ Reproducibility Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Python constructive verification scripts
+        run: |
+          python3 proof/verify_4cut.py
+          python3 proof/verify_gluing_conflicts.py
+          python3 proof/verify_all_reductions.py
+          python3 proof/check_obstructions_and_k23.py
+
+      - name: Compile and run exhaustive n <= 11 verification
+        run: |
+          g++ -O3 -std=c++20 -o /tmp/exhaustive_n11 search/exhaustive_n11.cpp
+          /tmp/exhaustive_n11

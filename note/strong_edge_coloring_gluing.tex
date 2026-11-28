@@ -1,0 +1,470 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!45!black,urlcolor=blue!65!black]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\chis}{\chi'_s}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Sym}{\mathfrak{S}}
+\renewcommand{\UrlFont}{\ttfamily\footnotesize}
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\_}
+\makeatother
+\newcommand{\lean}[1]{{\upshape\nolinkurl{#1}}}
+
+\title{\textbf{An Edge-Cut Gluing Bound, Extremal Refinement, and Formally Verified Structural Reductions for Strong Edge-Colorings}}
+
+\author{James Titus\thanks{Independent researcher. Repository: \url{https://github.com/James-Software/erdos-149}. Substantially assisted by Gemini and automated formal-verification tooling; see Section~\ref{sec:ai-disclosure}.}}
+
+\date{November 2026 \\ \smallskip {\small\itshape Unreviewed Working Note --- Formalized and Verified in Lean~4}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A \emph{strong $k$-edge-coloring} of a loopless multigraph $G$ assigns colors from $\{1,\dots,k\}$ to $E(G)$ so that any two edges at distance at most~$2$ receive distinct colors. The Erd\H{o}s--Ne\v{s}et\v{r}il conjecture (Erd\H{o}s Problem~\#149) asserts that $\chis(G) \le \frac{5}{4}\Delta^2$ for even~$\Delta$, in particular $\chis(G) \le 20$ when $\Delta(G) \le 4$; the best known general bound for $\Delta \le 4$ is $\chis(G) \le 21$ due to Huang, Santana, and Yu (2018). This unreviewed note does \emph{not} resolve Erd\H{o}s Problem~\#149. Rather, we establish and formally verify in Lean~4 a general edge-cut gluing theorem together with an extremal structural refinement and a suite of unconditional dense-subgraph reductions at $\Delta \le 4$.
+
+First, applying a classical Frobenius--K\H{o}nig / Hall matching argument to color-class permutations across an edge-cut of size $t$, we prove that whenever $k \ge \Delta t + \Delta - 1$, any loopless multigraph $G$ of maximum degree at most $\Delta$ admits a strong $k$-edge-coloring if its two cut-contractions $G/S^c$ and $G/S$ do. Second, by characterizing the exact equality case of the underlying combinatorial matching lemma, we improve this threshold to $k \ge \Delta t + \Delta - 2$ whenever the cut fails to be a full-degree matching, has bilateral common neighbors inside $S$ and $S^c$, or (for simple graphs with $\Delta \ge 3$) fails to be an induced matching. In particular:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item For $\Delta \le 4$, every minimal (even purely simple-graph) counterexample to $\chis(G) \le k$ is essentially $5$-edge-connected for all $k \ge 19$ (improving upon the essential $4$-edge-connectivity at $k = 21$ in Huang--Santana--Yu), and non-induced-matching $4$-cuts glue already at $k \ge 18$.
+  \item For simple subcubic graphs ($\Delta = 3$), non-induced-matching $3$-cuts glue at $k \ge 10$, matching the exact Erd\H{o}s--Ne\v{s}et\v{r}il threshold.
+\end{itemize}
+We rigorously distinguish combinatorial sharpness, methodological sharpness (constructing explicit simple graphs where permutation gluing fails at $k = \Delta t + \Delta - 2$), and graph-theoretic sharpness (open). Finally, we formally verify unconditional reductions for $K_4^-$ and $K_4$ (for all $k \ge 19$) and for induced $K_{3,3}$, $K_{2,4}$, and $K_{2,3}$ (at $k = 20$), without assuming $4$-regularity or triangle-freeness, and document the local freezing obstructions that currently block a full resolution of the $\Delta = 4$ conjecture. All $45$ top-level theorems are machine-checked in Lean~4 with Mathlib using only standard axioms, and this note transparently discloses the substantial role of Gemini and other AI systems in generating, investigating, and verifying the results.
+\end{abstract}
+
+\section{Introduction}
+
+Let $G = (V, E)$ be a finite loopless multigraph with maximum degree $\Delta(G) \le \Delta$. A \emph{strong $k$-edge-coloring} of $G$ is a map $\varphi : E \to \{1,\dots,k\}$ such that any two distinct edges that share an endpoint, or whose endpoints are joined by an edge of $G$, receive distinct colors. Equivalently, each color class is an induced matching, or $\varphi$ is a proper vertex coloring of the square of the line graph $L(G)^2$. The \emph{strong chromatic index} $\chis(G)$ is the least $k$ for which such a coloring exists.
+
+Erd\H{o}s and Ne\v{s}et\v{r}il~\cite{ErdosNesetril1989} (see also~\cite{BloomErdos149,FaudreeGyarfasSchelpTuza1990}) conjectured in 1985 that every graph $G$ of maximum degree $\Delta$ satisfies
+\[
+  \chis(G) \le
+  \begin{cases}
+    \frac{5}{4}\Delta^2 & \text{if $\Delta$ is even},\\
+    \frac{1}{4}(5\Delta^2 - 2\Delta + 1) & \text{if $\Delta$ is odd},
+  \end{cases}
+\]
+which is tight for blow-ups of the $5$-cycle $C_5$ (and, for odd $\Delta$, unbalanced blow-ups). The conjecture holds trivially for $\Delta \le 2$, was settled for $\Delta = 3$ ($\chis(G) \le 10$) independently by Andersen~\cite{Andersen1992} and Hor\'ak, Qing, and Trotter~\cite{HorakQingTrotter1993}, and remains wide open for all $\Delta \ge 4$. Asymptotically, the best known general bound is $\chis(G) \le 1.772\,\Delta^2$ for sufficiently large $\Delta$~\cite{HurleyDeJoannisDeVerclosKang2022}, improving earlier probabilistic bounds of Molloy and Reed~\cite{MolloyReed1997}, Bruhn and Joos~\cite{BruhnJoos2018}, and Bonamy, Perrett, and Postle~\cite{BonamyPerrettPostle2022}.
+
+For $\Delta = 4$, the conjectured bound is $\chis(G) \le 20$. Following Hor\'ak's bound of $23$~\cite{Horak1990} and Cranston's bound of $22$~\cite{Cranston2006}, Huang, Santana, and Yu~\cite{HuangSantanaYu2018} established the current best general bound $\chis(G) \le 21$ (see also~\cite{LvLiYu2018,ZhangChangHuMaYang2020,HendersonKennedySantana2025,AtminasLiuXu2026} for related list, packing, and sparse-graph results).
+
+\subsection*{Comparison with Huang, Santana, and Yu (2018) and Summary of Results}
+
+A central structural tool in minimum-counterexample arguments for strong edge-coloring is ruling out small nontrivial edge-cuts by contracting each side of a cut $E(S, S^c)$ of size $t$, coloring the two smaller contractions $G/S^c$ and $G/S$, and permuting the color classes on one side so that the colorings align on the cut and avoid distance-$2$ conflicts across it. In~\cite[Lemma~2.2]{HuangSantanaYu2018}, Huang, Santana, and Yu showed that a minimal counterexample to $\chis(G) \le 21$ for $\Delta \le 4$ has no nontrivial edge-cut of size at most~$3$ (essential $4$-edge-connectivity at $k = 21$). Their local permutation argument handles cuts of size $t \le 3$ case by case and does not extend to $t = 4$ or $k \le 20$.
+
+Our primary candidate contribution is a clean, general edge-cut gluing bound together with an exact extremal refinement:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{General gluing bound (Theorem~\ref{thm:general-gluing}):} For all $\Delta, t \ge 1$ and any finite loopless multigraph $G$ with $\Delta(G) \le \Delta$ and edge-cut $E(S, S^c)$ of size $t$, if
+  \[
+    k \ge \Delta t + \Delta - 1
+  \]
+  and both contractions $G/S^c$ and $G/S$ admit strong $k$-edge-colorings, then $G$ admits a strong $k$-edge-coloring (constructible in $O(k^{2.5})$ time via bipartite matching). At $\Delta = 4$, this gives gluing across $3$-cuts at $k \ge 15$ (six colors below~\cite{HuangSantanaYu2018}) and across $4$-cuts at $k \ge 19$ (yielding essential $5$-edge-connectivity at $k = 19$ and $k = 20$).
+  \item \textbf{Pure simple-graph connectivity corollary (Corollary~\ref{cor:simple-5ec}):} Contracting $S^c$ can introduce parallel edges at the contracted vertex, so minimal-counterexample arguments for gluing naturally require minimality over loopless multigraphs. By combining Theorem~\ref{thm:general-gluing} with a general parallel-edge reduction at $k \ge 2\Delta^2 - 4\Delta + 2$ (which equals $18 < 19$ when $\Delta = 4$), we prove that for $\Delta \le 4$ and $k \ge 19$, even a minimal \emph{simple-graph} counterexample is essentially $5$-edge-connected.
+  \item \textbf{Extremal refinement at $k \ge \Delta t + \Delta - 2$ (Theorem~\ref{thm:extremal-gluing}):} By characterizing the exact equality case in the underlying Frobenius--K\H{o}nig matching lemma (Proposition~\ref{prop:extremal-hall}), we show that at $k = \Delta t + \Delta - 2$ permutation gluing can fail \emph{only} when every cut endpoint has degree~$\Delta$, the cut is a matching, at least one side has no two cut endpoints sharing an internal common neighbor, and (for simple graphs with $\Delta \ge 3$) the cut is an \emph{induced matching}. Notably, simplicity is genuinely required for the induced-matching conclusion because $(\Delta - 1)$-fold parallel edges realize the extremal obstruction in multigraphs. This improves the threshold to $k \ge 18$ for non-induced-matching $4$-cuts at $\Delta = 4$, and to $k \ge 10$ for non-induced-matching $3$-cuts in simple subcubic graphs ($\Delta = 3$) --- hitting the exact Erd\H{o}s--Ne\v{s}et\v{r}il bound for cubic graphs.
+  \item \textbf{Three-way sharpness analysis (Section~\ref{sec:sharpness}):} We separate \emph{combinatorial sharpness} of the set-family lemma ($M = d(t+1)$), \emph{methodological sharpness} of fixed-coloring permutation gluing (verified formally via an explicit simple-graph family $G_{\Delta,t}$ at $k = \Delta t + \Delta - 2$), and \emph{graph-theoretic sharpness} (which remains open).
+  \item \textbf{Formally verified dense-subgraph reductions at $\Delta \le 4$ (Section~\ref{sec:reductions}):} Without assuming $4$-regularity or triangle-freeness, we prove and formally verify in Lean~4 that a minimal counterexample at $\Delta \le 4$ contains no $K_4^-$ or $K_4$ for all $k \ge 19$, and no induced $K_{3,3}$, $K_{2,4}$, or $K_{2,3}$ at $k = 20$, alongside low-degree reductions ($\delta(G) \ge 3$ for $k \ge 17$, and no degree-$3$ vertex at distance $\le 2$ from another degree-$3$ vertex or in $C_3$ or $C_4$ at $k = 20$).
+\end{enumerate}
+
+\medskip\noindent
+\textbf{Scope and originality disclaimer.} The underlying combinatorial lemma (Lemma~\ref{lem:hall-gluing}) is a direct application of classical matching theory --- specifically the Frobenius--K\H{o}nig / Hall marriage theorem~\cite{Frobenius1917,Konig1931,Hall1935,LovaszPlummer1986,BrualdiRyser1991}. We make no claim of a deep breakthrough in matching theory, nor do we claim to resolve Erd\H{o}s Problem~\#149. Rather, our contribution is the systematic application of this classical matching principle (and its exact extremal characterization) to strong edge-coloring cut-gluing, yielding a clean general bound and formal Lean~4 verification that appear not to be stated in the strong edge-coloring literature we examined.
+
+\section{Preliminaries and Definitions}\label{sec:prelims}
+
+Our definitions match the Lean~4 formalization in \texttt{ErdosProof} verbatim.
+
+\begin{definition}[Loopless multigraph and strong edge-coloring]
+A \emph{finite loopless multigraph} $G = (V, E, \mathrm{ends})$ consists of finite sets $V$ and $E$ and an incidence map $\mathrm{ends} : E \to V \times V$ such that $\mathrm{ends}(e) = (u, v)$ implies $u \neq v$. A vertex $v$ is \emph{incident} to $e$ if $v \in \{u, v'\}$, where $\mathrm{ends}(e) = (u, v')$; two vertices $u, v$ are \emph{adjacent} ($u \sim v$) if some edge has endpoints $\{u, v\}$. Two distinct edges $e_1, e_2$ are \emph{parallel} if they share the same unordered pair of endpoints, and $G$ is \emph{simple} if it has no parallel edges. The \emph{degree} $\deg_G(v)$ is the number of edges incident to $v$, and $\Delta(G) = \max_{v \in V} \deg_G(v)$.
+
+Two edges $e_1, e_2 \in E$ \emph{conflict} if there exist endpoints $u$ of $e_1$ and $v$ of $e_2$ such that $u = v$ or $u \sim v$. A \emph{strong $k$-edge-coloring} is a map $\varphi : E \to \{1,\dots,k\}$ such that $\varphi(e_1) \neq \varphi(e_2)$ whenever $e_1 \neq e_2$ and $e_1, e_2$ conflict.
+\end{definition}
+
+\begin{definition}[Edge-cut and cut-contraction]
+For a subset $S \subseteq V$, let $S^c = V \setminus S$. The \emph{edge-cut} $E(S, S^c)$ is the set of edges with one endpoint in $S$ and one endpoint in $S^c$; the cut is \emph{nontrivial} if $|S| \ge 2$ and $|S^c| \ge 2$. A graph is \emph{essentially $m$-edge-connected} if every nontrivial edge-cut has size at least $m$.
+
+The \emph{contraction} $G/S^c$ is the loopless multigraph with vertex set $S \cup \{z^*\}$ (where $z^*$ is a single new vertex replacing $S^c$) and edge set $E(G/S^c) = \{e \in E : e \text{ has at least one endpoint in } S\}$, obtained by redirecting every endpoint in $S^c$ to $z^*$ and discarding edges wholly inside $S^c$. Note that $G/S^c$ is loopless (every retained edge has at least one endpoint in $S$, and $z^* \notin S$) and may have parallel edges incident to $z^*$ even if $G$ is simple. Moreover, $\deg_{G/S^c}(v) = \deg_G(v)$ for all $v \in S$ and $\deg_{G/S^c}(z^*) = |E(S, S^c)|$. In particular, if $\Delta(G) \le \Delta$ and $|E(S, S^c)| \le \Delta$, then $\Delta(G/S^c) \le \Delta$. Symmetrically, $G/S$ contracts $S$ to a single vertex.
+\end{definition}
+
+\section{Combinatorial Gluing Lemma and Extremal Characterization}\label{sec:comb}
+
+We isolate the purely combinatorial core of the gluing argument. As noted in the introduction, Lemma~\ref{lem:hall-gluing} is an elementary consequence of the classical Hall / Frobenius--K\H{o}nig marriage theorem~\cite{Frobenius1917,Konig1931,Hall1935}.
+
+\begin{lemma}[Avoiding Permutation Lemma; Lean: \lean{hall_gluing_perm}]\label{lem:hall-gluing}
+Let $t, d, M \in \N$ satisfy $M \ge d(t+1)$, and let $A_1,\dots,A_t$ and $B_1,\dots,B_t$ be subsets of $[M] := \{1,\dots,M\}$ with $|A_i| \le d$ and $|B_i| \le d$ for all $1 \le i \le t$. Then there exists a permutation $\pi \in \Sym_M$ such that
+\[
+  \pi(A_i) \cap B_i = \emptyset \qquad \text{for every } i \in \{1,\dots,t\}.
+\]
+\end{lemma}
+
+\begin{proof}
+Define the bipartite graph $H$ with bipartition $([M], [M])$ where $(x, y)$ is an edge of $H$ if and only if for every $i \in \{1,\dots,t\}$, $x \in A_i \implies y \notin B_i$. A perfect matching of $H$ is precisely a permutation $\pi \in \Sym_M$ with $\pi(A_i) \cap B_i = \emptyset$ for all $i$.
+
+Suppose for contradiction that $H$ has no perfect matching. By Hall's marriage theorem (equivalently, Frobenius--K\H{o}nig), there exists $X \subseteq [M]$ with $|N_H(X)| < |X|$. Set $Y = [M] \setminus N_H(X)$, $s = |X|$, and $r = |Y|$. Then $s + r > M$, so $s + r \ge M + 1$, and there are no edges of $H$ between $X$ and $Y$. Hence every pair $(x, y) \in X \times Y$ belongs to $A_i \times B_i$ for some $i \in \{1,\dots,t\}$, i.e., $X \times Y \subseteq \bigcup_{i=1}^t (A_i \times B_i)$. Comparing cardinalities yields
+\[
+  sr = |X \times Y| \le \sum_{i=1}^t |A_i|\,|B_i| \le t d^2.
+\]
+On the other hand, note that $X \neq \emptyset$ and $Y \neq \emptyset$. Pick $x_0 \in X$: since every $y \in Y$ must fail to be adjacent to $x_0$, $Y \subseteq \bigcup_{i : x_0 \in A_i} B_i$; however, even more simply, if $r \le d$ then $s \ge M + 1 - r \ge d t + 1$, so since $X \subseteq \bigcup_{i=1}^t A_i$ (as $Y \neq \emptyset$ forces every $x \in X$ into some $A_i$) we have $s \le \sum_{i=1}^t |A_i| \le td$, a contradiction! Symmetrically, $Y \subseteq \bigcup_{i=1}^t B_i$ implies $r \le td$, so $s \le d$ would force $r \ge M + 1 - s \ge dt + 1$, also a contradiction. Therefore $s \ge d + 1$ and $r \ge d + 1$.
+
+Now compute directly using $s + r \ge M + 1 \ge d(t+1) + 1$:
+\[
+  (s - d)(r - d) = sr - d(s + r) + d^2 \le t d^2 - d\bigl(d(t+1) + 1\bigr) + d^2 = -d \le 0.
+\]
+If $d = 0$, the identity permutation already works ($A_i = B_i = \emptyset$); if $d \ge 1$, then $(s-d)(r-d) \le -d < 0$, contradicting $s - d \ge 1$ and $r - d \ge 1$.
+\end{proof}
+
+The exact same one-line quadratic identity immediately yields a sharp structural dichotomy one color below the threshold $M = d(t+1)$.
+
+\begin{proposition}[Extremal Characterization at $M = d(t+1) - 1$; \lean{hall_gluing_perm_or_extremal}]\label{prop:extremal-hall}
+Let $t, d \ge 1$, set $M = d(t+1) - 1$, and let $A_1,\dots,A_t, B_1,\dots,B_t \subseteq [M]$ satisfy $|A_i| \le d$ and $|B_i| \le d$ for all $i$. Then either there exists $\pi \in \Sym_M$ with $\pi(A_i) \cap B_i = \emptyset$ for all $i$, \textbf{or} all of the following hold:
+\begin{enumerate}[label=(\roman*),nosep,leftmargin=2em]
+  \item $|A_i| = |B_i| = d$ for every $i \in \{1,\dots,t\}$;
+  \item either $A_1,\dots,A_t$ are pairwise disjoint and $B_1 = B_2 = \dots = B_t$, or $B_1,\dots,B_t$ are pairwise disjoint and $A_1 = A_2 = \dots = A_t$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Suppose no avoiding permutation exists. Retaining $X, Y, s, r$ from the proof of Lemma~\ref{lem:hall-gluing}, we have $s + r \ge M + 1 = d(t+1)$, $X \times Y \subseteq \bigcup_{i=1}^t (A_i \times B_i)$, and $sr \le \sum_{i=1}^t |A_i|\,|B_i| \le t d^2$. Since $X \neq \emptyset$ and $Y \neq \emptyset$, we still have $X \subseteq \bigcup_{i=1}^t A_i$ and $Y \subseteq \bigcup_{i=1}^t B_i$, giving $s \le td$ and $r \le td$. Consequently,
+\[
+  s \ge d(t+1) - r \ge d, \qquad r \ge d(t+1) - s \ge d,
+\]
+and therefore
+\[
+  0 \le (s - d)(r - d) = sr - d(s + r) + d^2 \le t d^2 - d^2(t+1) + d^2 = 0.
+\]
+Hence every inequality in this chain is an equality:
+\[
+  (s - d)(r - d) = 0, \qquad s + r = d(t+1), \qquad sr = \sum_{i=1}^t |A_i|\,|B_i| = t d^2.
+\]
+Since $|A_i| \le d$ and $|B_i| \le d$ for every $i$, $\sum_{i=1}^t |A_i|\,|B_i| = t d^2$ forces $|A_i| = |B_i| = d$ for all $i$, proving~(i).
+
+Next, $(s - d)(r - d) = 0$ and $s + r = d(t+1)$ yield either $(s, r) = (td, d)$ or $(s, r) = (d, td)$. By symmetry between $(A_i, X)$ and $(B_i, Y)$, assume $(s, r) = (td, d)$. Since $X \subseteq \bigcup_{i=1}^t A_i$ and $|X| = td = \sum_{i=1}^t |A_i|$, we have $X = \bigcup_{i=1}^t A_i$ and the sets $A_1,\dots,A_t$ must be pairwise disjoint! Furthermore, for each $i$ pick any $x_i \in A_i$ (as $d \ge 1$). Since $x_i \in X$ and $A_1,\dots,A_t$ are pairwise disjoint, $i$ is the \emph{unique} index with $x_i \in A_i$. For every $y \in Y$, $(x_i, y) \in X \times Y \subseteq \bigcup_{j=1}^t (A_j \times B_j)$ therefore forces $y \in B_i$. Thus $Y \subseteq B_i$; since $|Y| = d = |B_i|$, we conclude $B_i = Y$ for all $i \in \{1,\dots,t\}$, proving~(ii).
+\end{proof}
+
+\begin{remark}[Algorithmic realization]
+Constructing $\pi$ in Lemma~\ref{lem:hall-gluing} (or certifying the extremal obstruction in Proposition~\ref{prop:extremal-hall}) reduces to computing a maximum cardinality matching in the $M \times M$ bipartite graph $H$, which takes $O(M^{2.5}) = O(k^{2.5})$ time via Hopcroft--Karp.
+\end{remark}
+
+\section{Generalized and Improved Edge-Cut Gluing Theorems}\label{sec:gluing}
+
+We now apply Lemma~\ref{lem:hall-gluing} and Proposition~\ref{prop:extremal-hall} to strong edge-colorings across arbitrary edge-cuts.
+
+\begin{theorem}[Generalized Gluing Bound; \lean{gluing_strong_coloring_general}]\label{thm:general-gluing}
+Let $G = (V, E)$ be a finite loopless multigraph with $\Delta(G) \le \Delta$ ($\Delta \ge 1$), and let $S \subseteq V$ be a vertex subset whose edge-cut $F = E(S, S^c)$ has size $t = |F| \ge 0$. Suppose
+\[
+  k \ge \Delta t + \Delta - 1 = (\Delta - 1)(t + 1) + t.
+\]
+If both contractions $G/S^c$ and $G/S$ admit strong $k$-edge-colorings, then $G$ admits a strong $k$-edge-coloring.
+\end{theorem}
+
+\begin{proof}
+If $t = 0$, the edge sets inside $S$ and $S^c$ do not interact and the two colorings combine directly. Assume $t \ge 1$, and write $F = \{e_1,\dots,e_t\}$ with $e_i$ joining $a_i \in S$ to $b_i \in S^c$ (endpoints $a_i$ or $b_i$ need not be distinct). Let $\varphi_1$ and $\varphi_2$ be strong $k$-edge-colorings of $G/S^c$ and $G/S$, respectively.
+
+Because all $t$ cut edges are incident to the contracted vertex $z^*$ in $G/S^c$, their colors $\varphi_1(e_1),\dots,\varphi_1(e_t)$ are pairwise distinct. Likewise, $\varphi_2(e_1),\dots,\varphi_2(e_t)$ are pairwise distinct. Permuting the palette of $\varphi_1$ if necessary, we may assume $\varphi_1(e_i) = \varphi_2(e_i) = c_i$ for each $i = 1,\dots,t$, where $C_{\mathrm{cut}} = \{c_1,\dots,c_t\}$ has cardinality~$t$. Let $R = \{1,\dots,k\} \setminus C_{\mathrm{cut}}$ be the set of remaining colors; then $|R| = k - t \ge (\Delta - 1)(t + 1)$.
+
+For each $i \in \{1,\dots,t\}$, define
+\[
+  A_i := \bigl\{\varphi_1(f) : f \in E(G[S]) \text{ incident to } a_i\bigr\}, \qquad
+  B_i := \bigl\{\varphi_2(g) : g \in E(G[S^c]) \text{ incident to } b_i\bigr\}.
+\]
+Every $f \in E(G[S])$ incident to $a_i$ shares the vertex $a_i$ with $e_i$ and is at distance~$2$ in $G/S^c$ from every other cut edge $e_j$ (via $e_i$ and the contracted vertex $z^*$). Since $\varphi_1$ is a strong edge-coloring of $G/S^c$, $\varphi_1(f) \notin C_{\mathrm{cut}}$, so $A_i \subseteq R$. Moreover, $e_i$ itself is incident to $a_i$ and not in $E(G[S])$, so $|A_i| \le \deg_G(a_i) - 1 \le \Delta - 1$. Symmetrically, $B_i \subseteq R$ and $|B_i| \le \deg_G(b_i) - 1 \le \Delta - 1$.
+
+Applying Lemma~\ref{lem:hall-gluing} with $d = \Delta - 1$ and $M = |R| = k - t \ge d(t + 1)$, we obtain a permutation $\pi$ of $R$ such that $\pi(A_i) \cap B_i = \emptyset$ for all $1 \le i \le t$. Extend $\pi$ to $\{1,\dots,k\}$ by setting $\pi(c) = c$ for all $c \in C_{\mathrm{cut}}$, and define $\varphi : E(G) \to \{1,\dots,k\}$ by
+\[
+  \varphi(e) :=
+  \begin{cases}
+    \pi(\varphi_1(e)) & \text{if } e \in E(G[S]) \cup F,\\
+    \varphi_2(e) & \text{if } e \in E(G[S^c]).
+  \end{cases}
+\]
+Note that for $e_i \in F$, $\pi(\varphi_1(e_i)) = \pi(c_i) = c_i = \varphi_2(e_i)$. We verify that $\varphi$ has no conflicting pair of same-colored edges:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item \emph{Both edges in $E(G[S]) \cup F$:} Any conflict in $G$ is preserved in $G/S^c$, and $\pi \circ \varphi_1$ is a strong coloring of $G/S^c$.
+  \item \emph{Both edges in $E(G[S^c]) \cup F$:} Symmetrically, any conflict is preserved in $G/S$.
+  \item \emph{One edge $f \in E(G[S])$ and one edge $g \in E(G[S^c])$:} Since $f$ has both endpoints in $S$ and $g$ has both endpoints in $S^c$, they cannot share a vertex. Thus $f$ and $g$ conflict in $G$ if and only if some cut edge $e_i \in F$ joins an endpoint of $f$ (namely $a_i$) to an endpoint of $g$ (namely $b_i$). Then $\varphi_1(f) \in A_i$ and $\varphi_2(g) \in B_i$, so $\varphi(f) = \pi(\varphi_1(f)) \in \pi(A_i)$ and $\varphi(g) = \varphi_2(g) \in B_i$. Since $\pi(A_i) \cap B_i = \emptyset$, we have $\varphi(f) \neq \varphi(g)$. \qedhere
+\end{itemize}
+\end{proof}
+
+\subsection{Extremal Refinement at $k \ge \Delta t + \Delta - 2$}\label{sec:improved-gluing}
+
+By substituting Proposition~\ref{prop:extremal-hall} into the proof of Theorem~\ref{thm:general-gluing}, we obtain a strict one-color improvement whenever the cut $F = E(S, S^c)$ exhibits almost any local graph structure beyond an isolated induced matching of full-degree vertices.
+
+\begin{theorem}[Extremal Gluing Dichotomy; Lean: \lean{gluing_strong_coloring_extremal}]\label{thm:extremal-gluing}
+Let $G = (V, E)$ be a finite loopless multigraph with $\Delta(G) \le \Delta$ ($\Delta \ge 2$), and let $F = E(S, S^c) = \{e_1,\dots,e_t\}$ ($t \ge 1$) be an edge-cut with $e_i$ joining $a_i \in S$ to $b_i \in S^c$. Suppose
+\[
+  k \ge \Delta t + \Delta - 2 = (\Delta - 1)(t + 1) + t - 1
+\]
+and both $G/S^c$ and $G/S$ admit strong $k$-edge-colorings. Then either $G$ admits a strong $k$-edge-coloring, \textbf{or} all of the following structural conditions hold simultaneously:
+\begin{enumerate}[label=(\alph*),nosep,leftmargin=2em]
+  \item \emph{Full degree:} $\deg_G(a_i) = \deg_G(b_i) = \Delta$ for every $i \in \{1,\dots,t\}$;
+  \item \emph{Matching cut:} $a_1,\dots,a_t$ are pairwise distinct and $b_1,\dots,b_t$ are pairwise distinct;
+  \item \emph{Induced-matching cut (for simple graphs, $\Delta \ge 3$):} If $G$ is simple and $\Delta \ge 3$, then neither $\{a_1,\dots,a_t\}$ nor $\{b_1,\dots,b_t\}$ contains an adjacent pair (i.e., $F$ is an induced matching);
+  \item \emph{No bilateral common neighbors:} Either no two distinct $a_i, a_j$ share a common neighbor in $S$, or no two distinct $b_i, b_j$ share a common neighbor in $S^c$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+If $k \ge \Delta t + \Delta - 1$, Theorem~\ref{thm:general-gluing} already yields a strong $k$-edge-coloring of $G$. Otherwise $k = \Delta t + \Delta - 2$, so $|R| = k - t = (\Delta - 1)(t + 1) - 1 = d(t+1) - 1$ with $d = \Delta - 1 \ge 1$. Align the cut colors and define $A_i, B_i \subseteq R$ as in the proof of Theorem~\ref{thm:general-gluing}. If an avoiding permutation $\pi$ of $R$ exists, $G$ is strongly $k$-edge-colorable. Otherwise, Proposition~\ref{prop:extremal-hall} forces $|A_i| = |B_i| = \Delta - 1$ for all $i$, and (up to swapping $S$ and $S^c$) $A_1,\dots,A_t$ pairwise disjoint and $B_1 = \dots = B_t$.
+
+We verify (a)--(d) under this extremal configuration:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item[(a)] For each $i$, $e_i$ is incident to $a_i$ and not in $E(G[S])$, while $E(G[S])$ contains at least $|A_i| = \Delta - 1$ edges incident to $a_i$. Hence $\Delta \le \deg_G(a_i) \le \Delta$, so $\deg_G(a_i) = \Delta$. Symmetrically $\deg_G(b_i) = \Delta$.
+  \item[(b)] If $a_i = a_j$ for some $i \neq j$, then $a_i$ is incident to at least two cut edges $e_i, e_j \notin E(G[S])$, leaving at most $\Delta - 2$ edges in $E(G[S])$ incident to $a_i$, contradicting $|A_i| = \Delta - 1$. Symmetrically $b_1,\dots,b_t$ are pairwise distinct.
+  \item[(c)] Assume $G$ is simple and $\Delta \ge 3$, and suppose $a_i \sim a_j$ for some $i \neq j$, via an edge $h \in E(G[S])$. Then $\varphi_1(h) \in A_i \cap A_j$, so $A_i$ and $A_j$ are not disjoint. What if instead $B_1,\dots,B_t$ are pairwise disjoint and $A_1 = \dots = A_t$? Since $G$ is simple, $h$ is the \emph{unique} edge between $a_i$ and $a_j$. Because $|A_i| = \Delta - 1 \ge 2$, there exists another edge $h' \in E(G[S])$ incident to $a_i$ with $h' \neq h$ (hence not incident to $a_j$). Since $a_i \sim a_j$ via $h$, the edge $h'$ conflicts in $G/S^c$ with \emph{every} edge $g \in E(G[S])$ incident to $a_j$ (either $g = h$, sharing $a_i$, or $g \neq h$, connected to $h'$ via $h$). Thus $\varphi_1(h') \in A_i \setminus A_j$, contradicting $A_i = A_j$! Symmetrically, no $b_i \sim b_j$ exists.
+  \item[(d)] Suppose $a_i, a_j$ ($i \neq j$) share a common neighbor $w \in S$, via edges $h_1 = a_i w$ and $h_2 = a_j w$ in $E(G[S])$. Then $h_1$ and $h_2$ share $w$, so $\varphi_1(h_1) \neq \varphi_1(h_2)$; however, $h_1$ conflicts in $G/S^c$ with every edge incident to $a_j$ (via $h_2$), so $\varphi_1(h_1) \in A_i \setminus A_j$, ruling out $A_i = A_j$! Symmetrically, a common neighbor of distinct $b_i, b_j$ in $S^c$ rules out $B_i = B_j$. Since Proposition~\ref{prop:extremal-hall}(ii) requires either $A_1 = \dots = A_t$ or $B_1 = \dots = B_t$, both cannot occur simultaneously. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{remark}[Necessity of simplicity in Theorem~\ref{thm:extremal-gluing}(c)]
+The formalization process in Lean~4 uncovered a genuine subtlety: if $G$ is allowed to have parallel edges, adjacency $a_i \sim a_j$ does \emph{not} preclude $A_i = A_j$, because $\Delta - 1$ parallel edges between $a_i$ and $a_j$ simultaneously constitute all internal edges at both $a_i$ and $a_j$, yielding $A_i = A_j$ of size $\Delta - 1$. Thus simplicity (and $\Delta \ge 3$) is genuinely required for part~(c), whereas parts~(a), (b), and (d) hold for all loopless multigraphs.
+\end{remark}
+
+\begin{corollary}[Specializations for $\Delta = 4$ and $\Delta = 3$]\label{cor:specializations}
+\leavevmode
+\begin{enumerate}[label=(\roman*),nosep,leftmargin=2em]
+  \item \emph{Subcubic non-induced-matching $3$-cuts (Lean: \lean{gluing_strong_coloring_cubic_10}):} Let $G$ be a simple graph with $\Delta(G) \le 3$ and an edge-cut $F = E(S, S^c)$ of size $1 \le t \le 3$ that is not an induced matching. If $G/S^c$ and $G/S$ are strongly $10$-edge-colorable, then so is $G$.
+  \item \emph{$\Delta \le 4$ non-induced-matching $4$-cuts (Lean: \lean{gluing_strong_coloring_18_non_induced_matching}):} Let $G$ be a simple graph with $\Delta(G) \le 4$ and an edge-cut $F = E(S, S^c)$ of size $1 \le t \le 4$ that is not an induced matching. If $G/S^c$ and $G/S$ are strongly $k$-edge-colorable for $k \ge 18$, then so is $G$.
+\end{enumerate}
+\end{corollary}
+
+Notice that for $(\Delta, t) = (3, 3)$, Theorem~\ref{thm:general-gluing} gives $k \ge 11$ (one above the Erd\H{o}s--Ne\v{s}et\v{r}il threshold for cubic graphs), whereas Corollary~\ref{cor:specializations}(i) hits the exact threshold $k = 10$~\cite{Andersen1992,HorakQingTrotter1993}.
+
+\subsection{Eliminating the Multigraph Contraction Caveat at $\Delta = 4$}\label{sec:simple-5ec}
+
+When applying Theorem~\ref{thm:general-gluing} to a minimal counterexample $G$, the contractions $G/S^c$ and $G/S$ may contain parallel edges even when $G$ is simple. A simple counting bound eliminates parallel edges whenever $k$ is sufficiently large:
+
+\begin{lemma}[Parallel-Edge Reduction; \lean{parallel_edge_reduction_general}]\label{lem:parallel}
+Let $\Delta \ge 2$ and $k \ge 2\Delta^2 - 4\Delta + 2$. If a finite loopless multigraph $G$ with $\Delta(G) \le \Delta$ has a pair of parallel edges $e_1, e_2$ and $G - e_1$ admits a strong $k$-edge-coloring, then $G$ admits a strong $k$-edge-coloring. Consequently, every non-$k$-colorable loopless multigraph with $\Delta(G) \le \Delta$ contains a \emph{simple} spanning subgraph that is also non-$k$-colorable.
+\end{lemma}
+
+\begin{proof}
+(See also \lean{exists_simple_noncolorable_subgraph_general}.) Let $e_1, e_2$ share endpoints $u, v$. Every edge $f \neq e_1$ conflicting with $e_1$ is either $e_2$, or is incident to $u$ or $v$ (at most $2(\Delta - 2)$ edges other than $e_1, e_2$), or is incident to the other endpoint $w$ of one of those at most $2(\Delta - 2)$ edges (at most $\Delta - 1$ additional edges per connecting edge, since the connecting edge itself is already counted). Thus the total number of edges in $G - e_1$ conflicting with $e_1$ is at most
+\[
+  1 + 2(\Delta - 2) + 2(\Delta - 2)(\Delta - 1) = 2\Delta^2 - 4\Delta + 1 < k.
+\]
+Hence at least one color in $\{1,\dots,k\}$ is available for $e_1$. Iterating by induction on $|E(G)|$ yields a simple spanning subgraph with no strong $k$-edge-coloring.
+\end{proof}
+
+At $\Delta = 4$, the parallel-edge threshold is $2(16) - 16 + 2 = 18$, which is \emph{strictly below} the $4$-cut gluing threshold $19$! Combining Theorem~\ref{thm:general-gluing} with Lemma~\ref{lem:parallel} removes the multigraph-minimality hypothesis entirely at $\Delta = 4$:
+
+\begin{corollary}[Pure Simple-Graph Essential $5$-Edge-Connectivity]\label{cor:simple-5ec}
+(\lean{minimal_simple_counterexample_no_nontrivial_4cut_19}.) Let $k \ge 19$, and let $G$ be a simple graph with $\Delta(G) \le 4$ that is minimal (in $|V| + |E|$) among all \emph{simple} graphs with $\Delta \le 4$ and $\chis(G) > k$. Then $G$ is essentially $5$-edge-connected.
+\end{corollary}
+
+\begin{proof}
+Suppose $E(S, S^c)$ is a nontrivial edge-cut of size $t \le 4$. Then $G/S^c$ has $\Delta(G/S^c) \le 4$ and strictly fewer vertices plus edges than $G$. If $G/S^c$ had no strong $k$-edge-coloring, then by Lemma~\ref{lem:parallel} (since $k \ge 19 > 18$), $G/S^c$ would contain a simple spanning subgraph $H$ with $\Delta(H) \le 4$, $|V(H)| + |E(H)| < |V(G)| + |E(G)|$, and no strong $k$-edge-coloring, contradicting simple-graph minimality of $G$. Hence $G/S^c$ (and symmetrically $G/S$) is strongly $k$-edge-colorable, so Theorem~\ref{thm:general-gluing} yields a strong $k$-edge-coloring of $G$, a contradiction.
+\end{proof}
+
+\begin{remark}[Persistence of the multigraph caveat for $\Delta \ge 5$]
+For $\Delta \ge 5$, the parallel-edge threshold $2\Delta^2 - 4\Delta + 2$ exceeds the $\Delta$-cut gluing threshold $\Delta^2 + \Delta - 1$ (e.g., at $\Delta = 5$, $32 > 29$). Thus for $\Delta \ge 5$, reducing a minimal \emph{simple}-graph counterexample across a $t$-cut via Theorem~\ref{thm:general-gluing} requires either minimality over loopless multigraphs or $k \ge 2\Delta^2 - 4\Delta + 2$.
+\end{remark}
+
+\subsection{Three-Way Sharpness Analysis}\label{sec:sharpness}
+
+It is essential to distinguish three distinct notions of sharpness for our gluing bound:
+
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=1.8em]
+  \item \textbf{Combinatorial sharpness (proved; Lean: \lean{hall_gluing_perm_sharp}):} In Lemma~\ref{lem:hall-gluing}, the condition $M \ge d(t+1)$ is exact. At $M = d(t+1) - 1$ ($d, t \ge 1$), taking pairwise disjoint $d$-sets $A_1,\dots,A_t \subseteq [M]$ and constant sets $B_1 = \dots = B_t = \{1,\dots,d\}$ leaves only $M - d = td - 1 < td = \bigl|\bigcup_{i=1}^t A_i\bigr|$ colors outside $B_1$, so no permutation $\pi \in \Sym_M$ can map all $A_i$ into $[M] \setminus B_1$.
+
+  \item \textbf{Methodological sharpness (proved; Lean: \lean{methodological_sharpness}):} Even restricted to \emph{simple graphs}, the fixed-coloring permutation-gluing method of Theorem~\ref{thm:general-gluing} cannot breach $k = \Delta t + \Delta - 2$. Explicitly, for any $\Delta \ge 2$ and $t \ge 1$, let $G_{\Delta,t}$ be the simple graph consisting of $2t$ vertex-disjoint stars $K_{1,\Delta-1}$ with centers $a_1,\dots,a_t$ (forming $S$) and $b_1,\dots,b_t$ (forming $S^c$), joined by the induced matching $F = \{a_i b_i : 1 \le i \le t\}$. At $k = \Delta t + \Delta - 2$, color $F$ with $\{1,\dots,t\}$ in both $G_{\Delta,t}/S^c$ and $G_{\Delta,t}/S$; in $G_{\Delta,t}/S^c$, color the $(\Delta-1)$ star leaves at $a_1,\dots,a_t$ with $t$ pairwise disjoint $(\Delta-1)$-subsets of $\{t+1,\dots,k\}$ (valid because the stars in $S$ are disconnected from one another); in $G_{\Delta,t}/S$, color the $(\Delta-1)$ star leaves at every $b_i$ with the \emph{same} $(\Delta-1)$-subset $\{t+1,\dots,t+\Delta-1\}$ (valid because the stars in $S^c$ are disconnected from one another). Both colorings are valid strong $k$-edge-colorings of the contractions, yet no cut-fixing permutation $\pi \in \Sym_k$ avoids all conflicts between $S$ and $S^c$.
+
+  \item \textbf{Graph-theoretic sharpness (open):} The graph $G_{\Delta,t}$ above is itself a union of $t$ disjoint double-stars, with $\chis(G_{\Delta,t}) = 2\Delta - 1 \ll \Delta t + \Delta - 2$ once we are allowed to \emph{recolor} the contractions rather than only permuting fixed colorings. Determining the exact threshold $k^*(\Delta, t)$ such that $\chis(G/S^c) \le k$ and $\chis(G/S) \le k$ imply $\chis(G) \le k$ (allowing recoloring) remains an open graph-theoretic question.
+\end{enumerate}
+
+\section{Corollaries and Formally Verified Reductions for $\Delta \le 4$}\label{sec:reductions}
+
+\subsection{Subgraph Density and Constructive Infinite Families}
+
+\begin{corollary}[Subgraph Density Bound; \lean{subgraph_density_of_cut_ge_five}]\label{cor:density}
+Let $G$ be a simple graph with $\Delta(G) \le 4$ that is essentially $5$-edge-connected (in particular, any minimal simple counterexample to $\chis(G) \le k$ for $k \ge 19$). Then for every subset $S \subseteq V(G)$ with $2 \le |S| \le |V(G)| - 2$,
+\[
+  |E(G[S])| \le 2|S| - 3.
+\]
+In particular, for $|V(G)| \ge 6$, $G$ contains no $K_4$ ($6 > 5$), no $4$-wheel $W_4$ ($8 > 7$), no octahedron $K_{2,2,2}$ ($12 > 9$), and no $9$-vertex subgraph of the $C_5 \boxtimes \overline{K_2}$ blow-up ($16 > 15$).
+\end{corollary}
+
+\begin{proof}
+By the handshaking lemma on $S$, $2|E(G[S])| + |E(S, S^c)| = \sum_{v \in S} \deg_G(v) \le 4|S|$. Since $|E(S, S^c)| \ge 5$, we obtain $2|E(G[S])| \le 4|S| - 5$, and by integrality $|E(G[S])| \le 2|S| - 3$.
+\end{proof}
+
+\begin{corollary}[Constructive Infinite Non-Planar $4$-Regular Families with $\chis \le 20$]
+Start from any finite collection of $4$-regular building blocks $B$ satisfying $\chis(B) \le 20$ (for example, $K_5$ with $\chis(K_5) = 10$, the $C_5$ blow-up $C_5 \boxtimes \overline{K_2}$ with $\chis = 20$, or any of the $1{,}040{,}468$ computationally verified connected $4$-regular graphs on $5 \le n \le 11$ vertices). Iteratively choose a vertex $v$ of degree $4$ in each of two blocks $G_1, G_2$, delete both vertices, and connect their $4$ incident half-edges by a $4$-edge-cut. By Theorem~\ref{thm:general-gluing} at $\Delta = 4, t = 4, k = 20$ (indeed already at $k = 19$), the resulting $4$-regular graph satisfies $\chis(G) \le 20$, and its coloring is constructed in $O(1)$ time per gluing step. Since $K_5$ is non-planar, this yields an infinite family of non-planar $4$-regular graphs satisfying the Erd\H{o}s--Ne\v{s}et\v{r}il conjecture.
+\end{corollary}
+
+\subsection{Unconditional Dense-Subgraph and Low-Degree Reductions}\label{sec:dense}
+
+In~\cite{HuangSantanaYu2018}, many structural reductions are proved under the assumption $k = 21$ (or assuming $4$-regularity / triangle-freeness). To probe how far classical reducibility extends at the conjectured threshold $k = 20$ (and $k = 19$) \emph{without} assuming $4$-regularity or triangle-freeness, we prove and formally verify the following unconditional reductions.
+
+\begin{theorem}[Unconditional Reductions for $\Delta \le 4$]\label{thm:reductions}
+Let $G$ be a minimal counterexample (in $|V| + |E|$ among loopless multigraphs with $\Delta \le 4$) to $\chis(G) \le k$.
+\begin{enumerate}[label=(\roman*),nosep,leftmargin=2em]
+  \item \emph{For $k \ge 17$:} $\delta(G) \ge 3$ (\lean{minimal_counterexample_min_deg_three}).
+  \item \emph{For $k \ge 18$:} $G$ is simple (\lean{minimal_counterexample_simple_18}).
+  \item \emph{For $k \ge 19$:} $G$ is essentially $5$-edge-connected (\lean{minimal_counterexample_no_nontrivial_4cut_19}) and contains neither a diamond $K_4^-$ nor $K_4$ (\lean{minimal_counterexample_no_diamond_19}, \lean{minimal_counterexample_no_k4_19}).
+  \item \emph{For $k = 20$:} $G$ contains:
+  \begin{enumerate}[label=(\alph*),nosep,leftmargin=1.5em]
+    \item no two vertices of degree $3$ at distance $1$ or $2$ (\lean{minimal_counterexample_no_adj_deg_three_20}, \lean{minimal_counterexample_no_dist2_deg_three_20});
+    \item no vertex of degree $3$ lying in a $3$-cycle or $4$-cycle (\lean{deg_three_in_triangle_20}, \lean{deg_three_in_four_cycle_20});
+    \item no induced $K_{3,3}$ (\lean{minimal_counterexample_no_k33_20});
+    \item no induced $K_{2,4}$ (\lean{minimal_counterexample_no_k24_20});
+    \item no induced $K_{2,3}$ (\lean{minimal_counterexample_no_k23_20}).
+  \end{enumerate}
+\end{enumerate}
+\end{theorem}
+
+Because the full machine-checked proofs reside in the Lean~4 modules, we give concise, self-contained mathematical proofs of the main dense-subgraph reductions (parts~(iii) and (iv)(c)--(e)), highlighting the exact counting invariants that close all outer-vertex overlap edge cases.
+
+\begin{proof}[Proof sketch of Theorem~\ref{thm:reductions}(iii) and (iv)(c)--(e)]
+Let $U \subseteq V(G)$ be the vertex set of the forbidden configuration, $D_0 = E(G - U)$, $X$ the boundary edges incident to the designated vertices of $U$, and $Y = E(G[U])$. Given a strong $k$-edge-coloring $\varphi_0$ of $G - U$, let $A(e)$ denote the set of colors in $\{1,\dots,k\}$ not appearing on any edge of $D_0$ conflicting with $e$. For any $w \notin U$, let $\mathrm{col}(w)$ be the set of colors of edges in $D_0$ incident to $w$, and let $d_U(w)$ be the number of edges joining $w$ to $U$ (so $|\mathrm{col}(w)| \le 4 - d_U(w)$).
+
+\medskip\noindent
+\textbf{Diamond $K_4^-$ and $K_4$ ($k \ge 19$).}
+Let $U = \{u_1, u_2, v_1, v_2\}$ with $u_1 u_2, u_1 v_1, u_1 v_2, u_2 v_1, u_2 v_2 \in E(G)$ (and optionally $v_1 v_2 \in E(G)$). Then $u_1, u_2$ each have at most $1$ outer edge and $v_1, v_2$ each have at most $2$ outer edges. Color the uncolored edges in four greedy tiers:
+\begin{enumerate}[nosep,leftmargin=1.8em]
+  \item $E_{\mathrm{out}}(v_1) \cup E_{\mathrm{out}}(v_2)$ ($\le 4$ edges): each sees $\le 12 + 3 = 15$ edges in $D_0$ and $\le 3$ earlier edges in this tier, so $\le 18 < 19$ conflicts.
+  \item $E_{\mathrm{out}}(u_1) \cup E_{\mathrm{out}}(u_2)$ ($\le 2$ edges): each sees $\le 12$ edges in $D_0$, $\le 4$ from Tier~1, and $\le 1$ earlier edge in Tier~2, so $\le 17 < 19$ conflicts.
+  \item $v_1 v_2$ (if present): sees $\le 6 + 6 = 12$ edges in $D_0$ and $\le 6$ from Tiers~1--2, so $\le 18 < 19$ conflicts.
+  \item $\{u_1 v_1, u_1 v_2, u_2 v_1, u_2 v_2, u_1 u_2\}$ ($5$ edges, coloring $u_1 u_2$ last): if $v_1 v_2 \in E(G)$, then $v_1, v_2$ each have at most $1$ outer edge, so each $u_i v_j$ sees at most $3 + 3 = 6$ edges in $D_0$, at most $5$ edges in Tiers~1--3, and at most $3$ earlier edges among the four $u_i v_j$, giving at most $14 < 19$ conflicts; if $v_1 v_2 \notin E(G)$, Tier~3 is empty and each $u_i v_j$ sees at most $3 + 6 = 9$ edges in $D_0$, at most $6$ in Tiers~1--2, and at most $3$ earlier edges, giving at most $18 < 19$ conflicts. Finally, $u_1 u_2$ sees at most $3 + 3 = 6$ edges in $D_0$, at most $6$ in Tiers~1--2, at most $1$ in Tier~3, and $4$ edges $u_i v_j$, giving at most $17 < 19$ conflicts.
+\end{enumerate}
+Thus greedy extension succeeds for all $k \ge 19$ without Hall's theorem.
+
+\medskip\noindent
+\textbf{Induced $K_{3,3}$ ($k = 20$).}
+Let $U = \{u_1,u_2,u_3,v_1,v_2,v_3\}$ induce $K_{3,3}$. Each vertex of $U$ has at most $1$ edge to $U^c$, so $|X| \le 6$ and $|Y| = 9$. Each $e \in X$ has $|A(e)| \ge 20 - 12 = 8$, and each $f \in Y$ has $|A(f)| \ge 20 - 6 = 14$. Test Hall's condition on $W = X \cup Y$ ($|W| \le 15$). If Hall holds, a system of distinct representatives (SDR) colors $W$ immediately. Otherwise, some $S \subseteq W$ has $|\bigcup_{e \in S} A(e)| < |S| \le 15$, which forces $|L_0| = 14$ where $L_0 = \bigcup_{e \in W} A(e)$, $|X| = 6$, and $A(f) = L_0$ for every $f \in Y$. Let $x_1, x_2 \notin U$ be the unique outer neighbors of $u_1, u_2$, and $z_0$ that of $v_1$. From $A(u_1 v_1) = A(u_2 v_1) = L_0$, we obtain
+\[
+  \mathrm{col}(x_1) \cup \mathrm{col}(z_0) = [20] \setminus L_0 = \mathrm{col}(x_2) \cup \mathrm{col}(z_0)
+\]
+of size~$6$. Since $|\mathrm{col}(x_1)|, |\mathrm{col}(x_2)|, |\mathrm{col}(z_0)| \le 3$, this forces $|\mathrm{col}(x_1)| = 3$, $\mathrm{col}(x_1) = \mathrm{col}(x_2)$, $x_1 \neq x_2$ (else $\deg(x_1) \ge 5$), and $x_1 \nsim x_2$ (for if $x_1 x_2 \in D_0$, then in the simple graph $G$ the other two edges at $x_1$ would conflict with all edges at $x_2$, contradicting $\mathrm{col}(x_1) = \mathrm{col}(x_2)$ of size~$3$). Hence $e_1 = u_1 x_1$ and $e_2 = u_2 x_2$ do \emph{not} conflict in $G$. Since $|A(e_1)| + |A(e_2)| \ge 8 + 8 = 16 > 14 = |L_0|$, they share a color $c \in A(e_1) \cap A(e_2)$. Assigning $c$ to both $e_1$ and $e_2$, the remaining $4$ edges of $X$ color greedily (each has $\ge 20 - 12 - 2 = 6 > 3$ colors), so $X$ uses at most $5$ colors; then each edge of $Y$ retains $\ge 20 - 6 - 5 = 9 > 8$ colors and colors greedily.
+
+\medskip\noindent
+\textbf{Induced $K_{2,4}$ ($k = 20$).}
+Let $U = \{a_1, a_2, u_1, u_2, u_3, u_4\}$ induce $K_{2,4}$. Then $a_1, a_2$ have no outer edges and each $u_i$ has at most $2$ outer edges, so $|X| \le 8$ and $|Y| = 8$. For each $i \in \{1,\dots,4\}$, let $C_i = \bigcup_{e \in E_{\mathrm{out}}(u_i)} \mathrm{col}(w_e)$ ($|C_i| \le 6$), and set $I = \bigcap_{i=1}^4 C_i$ ($|I| \le 6$). After coloring $X$ using a color set $\mathrm{col}(X)$, Hall's condition holds on $Y$ whenever $|I| + |\mathrm{col}(X)| \le 12$ (subsets of size $\le 6$ see $|[20] \setminus (C_i \cup \mathrm{col}(X))| \ge 6$; subsets of size $7$ or $8$ touch all four $u_i$ and see $|[20] \setminus (I \cup \mathrm{col}(X))| \ge 20 - |I| - |\mathrm{col}(X)| \ge 8$).
+
+Two shared lemmas govern the coloring of $X$:
+\begin{enumerate}[label=(\alph*),nosep,leftmargin=2em]
+  \item \emph{Universal boundary accounting (\lean{k2m_boundary_avail_and_ext_conf}):} For every $e = u_i w \in X$, letting $\mathrm{ext}(e)$ be the number of edges in $X$ outside $E_{\mathrm{out}}(u_i)$ conflicting with $e$,
+  \[
+    |A(e)| \ge 5 + \mathrm{ext}(e) + 2(d_U(w) - 1).
+  \]
+  In particular, $|A(e)| \ge \deg_X(e) + 4$, so after pre-coloring $0$, $1$, or $2$ shared-color pairs in $X$, the remaining edges of $X$ always extend greedily!
+  \item \emph{$I$-aware bound (\lean{k2m_forbidden_colors_le_of_I}):} Let $N_1^{\mathrm{hit}}(w)$ be the edges $w z \in D_0$ whose other endpoint $z$ is incident to $X$. Because $\mathrm{col}(z) \subseteq C_j$ adds at most $6 - |I|$ colors outside $I$,
+  \[
+    20 - |A(e)| + |N_1^{\mathrm{hit}}(w)|(|I| - 3) \le |C_i| + 3(4 - d_U(w)) \qquad (|I| \ge 3).
+  \]
+\end{enumerate}
+Moreover, $A(e) \subseteq [20] \setminus I$ for all $e \in X$. If $|I| + |X| \le 12$, greedy coloring of $X$ finishes immediately. Otherwise $|X| = 8$ and $|I| \in \{5, 6\}$:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item \emph{Case $|I| = 5$ ($|[20] \setminus I| = 15$; need $1$ shared pair in $X$):}
+  If $d_U(w) = 1$ for all $8$ outer vertices, then $\mathrm{ext}(e) \le |N_1^{\mathrm{hit}}(w)| \le 3$ and $|A(e)| \ge 5 + 2\,\mathrm{ext}(e)$. Any maximal independent set $J$ in the conflict graph of $X$ has $|J| \ge 2$ and $\sum_{e \in J} |A(e)| \ge 5|J| + 2(8 - 2|J|) = 16 + |J| \ge 18 > 15$, yielding a shared pair.
+  If instead some $e_0 = u_{i_0} w_0 \in X$ has $d_U(w_0) \ge 2$, then $|C_{i_0}| \ge 5$ forces $d_U(w_0) = 2$, $d_U(w_{\mathrm{sib}}) = 1$, $C_{i_0} = I$, $d_U(w) \le 2$ for every outer vertex $w$, and $|A(e_0)| \ge 9 + 2|N_1^{\mathrm{hit}}(w_0)|$. Take a maximal independent set $J \subseteq X$ containing $e_0$:
+  \begin{itemize}[nosep,leftmargin=1.5em]
+    \item $|J| \ge 3$: $\sum_{e \in J} |A(e)| \ge 9 + 5 + 5 = 19 > 15$.
+    \item $|J| = 2$, say $J = \{e_0, e_2\}$: if $|N_1^{\mathrm{hit}}(w_0)| \ge 1$, then $11 + 5 = 16 > 15$; if $|N_1^{\mathrm{hit}}(w_0)| = 0$, then $e_0$ conflicts with no edge in the two groups outside $\{i_0, j_0\}$, forcing $\mathrm{ext}(e_2) \ge 2$, so by~(a) $|A(e_2)| \ge 7$ and $9 + 7 = 16 > 15$.
+    \item $|J| = 1$: $e_0$ conflicts with all $7$ other edges, forcing $|N_1(w_0)| = 2$ and a neighbor $z_1$ of $w_0$ with $d_U(z_1) = 2$ incident to an edge $f_1$ in a third group $j_1$. Because $\mathrm{col}(w_0) \subseteq I$, $w_0$ adds $0$ colors outside $I$ to $f_1$, giving $|A(f_1)| \ge 20 - (5 + 0 + 3) = 12$. Meanwhile $z_1$ has at most one remaining edge in $D_0$, so $z_1$ cannot be adjacent to both $w_{\mathrm{sib}}$ and $w'_{\mathrm{sib}}$ (the degree-$1$-to-$U$ siblings in groups $i_0$ and $j_0$). Thus $f_1$ is non-conflicting with at least one of those two edges, giving $12 + 5 = 17 > 15$.
+  \end{itemize}
+  \item \emph{Case $|I| = 6$ ($|[20] \setminus I| = 14$; need $2$ disjoint shared pairs in $X$):}
+  Here $C_i = I$ for all $i$, forcing $d_U(w) = 1$ for all $8$ outer vertices and $|A(e)| \ge 5 + 3\,\mathrm{ext}(e)$ with $\mathrm{ext}(e) \le 3$. A maximal independent set $J_1 \subseteq X$ satisfies $|J_1| \le 4$ and $3 \cdot 8 \le \sum_{e \in J_1} (|A(e)| + 1)$, so $\sum_{e \in J_1} |A(e)| \ge 20 > 14$, giving a first shared pair $(e_1, e_2)$ with color $c_1$ in two \emph{distinct} groups $i_1 \neq i_2$. Setting $X' = X \setminus \{e_1, e_2\}$ ($|X'| = 6$) and deleting $c_1$ from all lists (universe size $13$), any maximal independent set $J_2 \subseteq X'$ has at most $2$ elements with a sibling in $X'$ (since groups $i_1, i_2$ now have size~$1$). Hence $6 \le |J_2| + 2 + \sum_{e \in J_2} \mathrm{ext}(e)$, yielding $\sum_{e \in J_2} |A(e) \setminus \{c_1\}| \ge 4|J_2| + 3(4 - |J_2|) = 12 + |J_2| \ge 14 > 13$ (as $|J_2| \ge 2$), giving a second shared pair $(e_3, e_4)$ with color $c_2 \neq c_1$. Greedy completion of $X \setminus \{e_1,e_2,e_3,e_4\}$ uses at most $6$ colors on $X$, and Hall's theorem finishes $Y$.
+\end{itemize}
+
+\medskip\noindent
+\textbf{Induced $K_{2,3}$ ($k = 20$, unconditional).}
+Let $U = \{a_1, a_2, u_1, u_2, u_3\}$ induce $K_{2,3}$. If either $a_r$ has no outer edge, then $\deg_G(a_r) = 3$ and $a_r$ lies in the $4$-cycle $a_1 u_1 a_2 u_2$, contradicting \lean{deg_three_in_four_cycle_20}. Otherwise $a_1, a_2$ have unique outer neighbors $z_1, z_2 \notin U$. If $z_1 = z_2$, then $U \cup \{z_1\}$ contains a diamond (if $z_1 \sim u_i$ for some $i$) or an induced $K_{2,4}$ (if $z_1 \nsim u_i$ for all $i$), both already excluded. Assume therefore $z_1 \neq z_2$:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item \emph{Case 1 ($z_1 \sim z_2$):} Let $c_5 = \varphi_0(z_1 z_2)$. Then $\mathrm{col}(z_1) \cap \mathrm{col}(z_2) = \{c_5\}$, and each $a_r z_r$ sees at most $11$ edges in $D_0$. After coloring $X$ ($\le 6$ edges), $a_1 z_1$ and $a_2 z_2$ color greedily ($\ge 20 - 11 - 6 = 3 > 1$ colors each), and Hall's condition holds on $Y$ whenever $|I \cup \{c_5\} \cup \mathrm{col}(X)| \le 12$ (where $I = C_1 \cap C_2 \cap C_3$). This holds immediately after greedy coloring of $X$ unless $|I| = 6$, $c_5 \notin I$, and $|X| = 6$. In that case, either some $e_0 \in X$ accepts $c_5$ (keeping $|I \cup \{c_5\} \cup \mathrm{col}(X)| \le 12$), or $A(e) \subseteq ([20] \setminus I) \setminus \{c_5\}$ (size $13$) for all $e \in X$, in which case $d_U = 1$ everywhere and a maximal independent set $J \subseteq X$ ($|J| \le 3$) satisfies $\sum_{e \in J} |A(e)| \ge 3 \cdot 6 - |J| \ge 15 > 13$, yielding a shared pair in $X$ so $|\mathrm{col}(X)| \le 5$.
+  \item \emph{Case 2 ($z_1 \nsim z_2$):} Form $G' = (G - U) + z_1 z_2$, which satisfies $\Delta(G') \le 4$ and $|V(G')| + |E(G')| < |V(G)| + |E(G)|$. Given a strong $20$-edge-coloring $\varphi'$ of $G'$, assign $\alpha := \varphi'(z_1 z_2)$ to \emph{both} $a_1 z_1$ and $a_2 z_2$ (valid because $a_1 z_1$ and $a_2 z_2$ do not conflict in $G$ and every $D_0$-edge conflicting with either also conflicts with $z_1 z_2$ in $G'$). Greedily color $X$ (each edge loses at most $1$ color $\alpha$, leaving $\ge \deg_X(e) + 3$ colors). Because $z_1 z_2 \in E(G')$, $\mathrm{col}(z_1) \cap \mathrm{col}(z_2) = \emptyset$; thus every $y \in Y$ has $\ge 20 - (6 + 3 + 1 + 6) = 4$ colors and every vertical pair $\{a_1 u_i, a_2 u_i\}$ has union size $\ge 20 - (6 + 1 + 6) = 7 \ge 6$, so Hall's theorem colors $Y$. \qedhere
+\end{itemize}
+\end{proof}
+
+\section{Formal Verification in Lean~4 and Reproducible Computation}\label{sec:formal}
+
+Every theorem, lemma, proposition, and corollary in Sections~\ref{sec:comb}--\ref{sec:reductions} (with the exception of the informal remark on Hopcroft--Karp runtime and the empirical $C_5$-blow-up building-block count) has been formally verified in Lean~4 (\texttt{leanprover/lean4:v4.37.0-rc1}) with Mathlib (\texttt{v4.37.0-rc1}) in the companion package \texttt{ErdosProof}. Table~\ref{tab:lean-map} maps each mathematical result to its Lean~4 module and declaration name.
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm} l >{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+\textbf{Mathematical Result} & \textbf{Lean~4 Module} & \textbf{Declaration Name} \\
+\midrule
+Lemma~\ref{lem:hall-gluing} (Avoiding permutation) & \texttt{FourCutGluing} & \lean{hall_gluing_perm} \\
+Combinatorial sharpness ($M = d(t+1)-1$) & \texttt{FourCutGluing} & \lean{hall_gluing_perm_sharp} \\
+Theorem~\ref{thm:general-gluing} ($k \ge \Delta t + \Delta - 1$) & \texttt{FourCutGluing} & \lean{gluing_strong_coloring_general} \\
+$\Delta \le 4$ $4$-cut gluing ($k \ge 19$) & \texttt{FourCutGluing} & \lean{gluing_strong_coloring_19} \\
+Essential $5$-edge-connectivity ($k \ge 19$) & \texttt{FourCutGluing} & \lean{minimal_counterexample_no_nontrivial_4cut_19} \\
+\midrule
+Proposition~\ref{prop:extremal-hall} (Extremal Hall) & \texttt{ImprovedGluing} & \lean{hall_gluing_perm_or_extremal} \\
+Theorem~\ref{thm:extremal-gluing} ($k \ge \Delta t + \Delta - 2$) & \texttt{ImprovedGluing} & \lean{gluing_strong_coloring_extremal} \\
+Non-matching / deg-drop / bilateral & \texttt{ImprovedGluing} & \lean{gluing_strong_coloring_non_matching}, \texttt{\dots} \\
+Non-induced-matching (simple, $\Delta \ge 3$) & \texttt{ImprovedGluing} & \lean{gluing_strong_coloring_non_induced_matching} \\
+Corollary~\ref{cor:specializations}(i) ($\Delta = 3, k = 10$) & \texttt{ImprovedGluing} & \lean{gluing_strong_coloring_cubic_10} \\
+Corollary~\ref{cor:specializations}(ii) ($\Delta = 4, k = 18$) & \texttt{ImprovedGluing} & \lean{gluing_strong_coloring_18_non_induced_matching} \\
+Methodological sharpness ($G_{\Delta,t}$) & \texttt{ImprovedGluing} & \lean{methodological_sharpness} \\
+\midrule
+Lemma~\ref{lem:parallel} (Parallel edges) & \texttt{StructuralReductions} & \lean{parallel_edge_reduction_general} \\
+Simple non-colorable subgraph & \texttt{StructuralReductions} & \lean{exists_simple_noncolorable_subgraph_general} \\
+Corollary~\ref{cor:simple-5ec} (Simple $5$-EC) & \texttt{StructuralReductions} & \lean{minimal_simple_counterexample_no_nontrivial_4cut_19} \\
+Corollary~\ref{cor:density} (Subgraph density) & \texttt{StructuralReductions} & \lean{subgraph_density_of_cut_ge_five} \\
+$\delta \ge 3$ ($k \ge 17$), deg-$3$ dist-$\le 2$, $C_3$, $C_4$ & \texttt{StructuralReductions} & \lean{deg_le_two_reduction}, \lean{deg_three_in_four_cycle_20}, \texttt{\dots} \\
+\midrule
+Theorem~\ref{thm:reductions}(iii): $K_4^-$, $K_4$ ($k \ge 19$) & \texttt{DenseSubgraphs} & \lean{diamond_reduction_19}, \lean{k4_reduction_19} \\
+Theorem~\ref{thm:reductions}(iv)(c): Induced $K_{3,3}$ & \texttt{DenseSubgraphs} & \lean{k33_reduction_20} \\
+Theorem~\ref{thm:reductions}(iv)(d): Induced $K_{2,4}$ & \texttt{K24K23} & \lean{k24_reduction_20} \\
+Theorem~\ref{thm:reductions}(iv)(e): Induced $K_{2,3}$ & \texttt{K24K23} & \lean{k23_case1_reduction_20}, \lean{k23_case2_reduction_20} \\
+Unconditional $K_{2,3}$-free wrapper & \texttt{K24K23} & \lean{minimal_counterexample_no_k23_20} \\
+\bottomrule
+\end{tabular}
+\caption{Correspondence between mathematical results and machine-checked Lean~4 declarations in \texttt{ErdosProof}. All $45$ top-level theorems across the five modules build cleanly with zero \texttt{sorry}/\texttt{admit} and depend exclusively on \texttt{\{propext, Classical.choice, Quot.sound\}}.}
+\label{tab:lean-map}
+\end{table}
+
+\paragraph{Audit and Axiom Verification.}
+A static scan confirms zero occurrences of \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, \lean{native_decide}, \texttt{unsafe}, \lean{implemented_by}, or \texttt{extern} across the entire Lean codebase. Executing \texttt{\#print axioms} via \lean{ErdosProof/scripts/audit_axioms.lean} on all $45$ top-level theorems confirms that every proof depends strictly on the three standard Lean~4/Mathlib axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+\paragraph{Reproducible Computational Checks.}
+Independently of the Lean proofs, the repository includes C++20 and Python verification tools:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item \lean{search/exhaustive_n11.cpp} enumerates all connected $4$-regular simple graphs on $5 \le n \le 11$ vertices (with vertex-$0$ neighborhood canonicalization: $1, 1, 9, 129, 1{,}645, 33{,}964,$ and $1{,}004{,}719$ graphs respectively, totaling $1{,}040{,}468$ graphs; runtime $\approx 2.3\,\mathrm{s}$) and verifies $\chis(G) \le 20$ for every one via DSATUR and exact backtracking.
+  \item Constructive Python scripts in \texttt{proof/} test the cut-gluing algorithm and adversarial $K_{3,3}$, $K_{2,4}$, and $K_{2,3}$ configurations end-to-end against independent conflict checkers.
+\end{itemize}
+
+\section{Limitations, Structural Obstructions, and AI Disclosure}\label{sec:limitations}
+
+\subsection{Why Erd\H{o}s Problem~\#149 Remains Open at $\Delta = 4$}
+
+It is important to state plainly why our verified reductions do \emph{not} close the gap from $\chis \le 21$~\cite{HuangSantanaYu2018} to $\chis \le 20$:
+\begin{enumerate}[label=(\arabic*),nosep,leftmargin=2em]
+  \item \textbf{Degree-$3$ local freezing:} Unlike at $k = 21$ (where every edge incident to a degree-$3$ vertex $v$ has at least $21 - 18 = 3$ available colors, immediately yielding $4$-regularity of a minimal counterexample), at $k = 20$ a degree-$3$ vertex $v$ can have all three incident edges seeing the same $2$-color available list $\{1, 2\}$, while \emph{every one} of the $9$ edges incident to $N(v)$ in $G - v$ is simultaneously frozen (seeing all $19$ other colors within distance~$2$). This local freezing configuration is explicitly verified in \lean{proof/check_obstructions_and_k23.py}.
+  \item \textbf{Short-cycle ($C_3, C_4, C_5$) freezing:} Similarly, deleting a triangle $K_3$ in a $4$-regular graph leaves $6$ boundary edges whose lists can all collapse to the same $5$-color set while all $18$ adjacent edges in $G - K_3$ are simultaneously frozen. Discharging arguments (such as~\cite{HuangSantanaYu2018}) rely critically on eliminating short cycles or forcing heavy global structure.
+  \item \textbf{Cut-size percolation threshold:} In a $4$-regular graph, a triangle, $4$-cycle, and $5$-cycle have boundary edge-cuts of sizes $6$, $8$, and $10$, respectively --- all strictly above our essential $5$-edge-connectivity bound.
+\end{enumerate}
+
+\subsection{Literature Scope Caveat}
+Our literature review examined the major published and arXiv papers on strong edge-coloring for small maximum degree~\cite{FouquetJolivet1983,Horak1990,Andersen1992,HorakQingTrotter1993,Cranston2006,BensmailBonamyHocquard2015,KostochkaEtAl2016,HuangSantanaYu2018,LvLiYu2018,ZhangChangHuMaYang2020,LiuSantanaShort2023,HendersonKennedySantana2025,AtminasLiuXu2026} as well as classical graph-packing and matching texts~\cite{Catlin1976,BollobasEldridge1978,SauerSpencer1978,LovaszPlummer1986,BrualdiRyser1991}. While we found no prior published statement of the general bound $k \ge \Delta t + \Delta - 1$ or its extremal refinement $k \ge \Delta t + \Delta - 2$ for strong edge-coloring cut-gluing, paywalled, older non-digitized, or differently titled works cannot be ruled out with certainty. Expert human review is needed to confirm whether equivalent statements exist in the literature.
+
+\subsection{AI Assistance and Methodology Disclosure}\label{sec:ai-disclosure}
+This research note is the product of an AI-assisted mathematical workflow. Large language models (principally Google Gemini and associated agentic coding/verification tooling) played a substantial role in proposing proof strategies, investigating sharper bounds, discovering edge cases (including subtle outer-vertex overlap cases in $K_{2,4}$ and the multigraph necessity of simplicity in Theorem~\ref{thm:extremal-gluing}(c)), authoring and debugging the Lean~4 formalizations, writing computational verification scripts, and drafting the exposition. All formal proofs were independently checked by the Lean~4 kernel without \texttt{sorry} or custom axioms, and all computational scripts were re-executed from source. Nevertheless, this manuscript is \emph{unreviewed}, and any errors in the informal exposition, historical attribution, or literature coverage remain the author's responsibility.
+
+\section{Conclusion}
+
+We have established and formally verified a general edge-cut gluing theorem ($k \ge \Delta t + \Delta - 1$) and its exact extremal refinement ($k \ge \Delta t + \Delta - 2$) for strong edge-colorings, proved pure simple-graph essential $5$-edge-connectivity and subgraph-density bounds for $\Delta \le 4$ at $k \ge 19$, separated combinatorial, methodological, and graph-theoretic sharpness, and machine-checked unconditional dense-subgraph reductions ($K_4^-, K_4$ at $k \ge 19$; $K_{3,3}, K_{2,4}, K_{2,3}$ at $k = 20$) in Lean~4. Although Erd\H{o}s Problem~\#149 at $\Delta = 4$ remains open due to local freezing obstructions around degree-$3$ vertices and short cycles, these formally verified structural reductions and gluing bounds provide a rigorous, reusable foundation for future attacks on $\chis(G) \le 20$ and related edge-coloring problems.
+
+\bibliographystyle{plain}
+\bibliography{../REFERENCES}
+
+\end{document}

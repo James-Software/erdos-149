@@ -1,0 +1,36 @@
+# OS & editor junk
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Lean 4 / Lake caches & build artifacts
+ErdosProof/.lake/
+
+# Compiled C++ binaries
+search/exhaustive_n11
+search/search_en4
+search/search_en4_v2
+search/search_en4_v3
+search/deep_sa_search
+*.o
+*.out
+
+# LaTeX auxiliary files (keep note/*.tex and note/*.pdf)
+note/*.aux
+note/*.bbl
+note/*.blg
+note/*.log
+note/*.out
+note/*.toc
+note/*.fls
+note/*.fdb_latexmk
+note/*.synctex.gz
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local third-party reference PDFs/TeX (do not redistribute copyrighted papers)
+paper/

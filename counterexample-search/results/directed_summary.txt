@@ -1,0 +1,46 @@
+=== Phase 3 Directed Counterexample Search Summary ===
+Elapsed:                 52.57 s
+Total graphs eval:       9807883
+Constrained manifold:    2913679
+DSATUR >= 19:            77839
+DSATUR > 20:             0
+TabuCol(19) > 0 conf:    0
+TabuCol(20) > 0 conf:    0
+Max DSATUR (overall):    20
+Max proven LB (overall): 17
+Max DSATUR (constrained):19
+Max proven LB (con.):    12
+
+Top 15 Overall Hardest / Highest-Lower-Bound Candidates:
+  # 1 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 2 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 3 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 4 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 4(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 5 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 4(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 6 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 7 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 8 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  # 9 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #10 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #11 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #12 [  SA_UNC_DIFF_n18_n3_0_ELITE] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 4(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #13 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #14 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+  #15 [        SA_UNC_DIFF_n18_n3_0] n=18 m= 36 n3=0 girth=3 |E(L^2)|= 336 | PROVEN[omega=17 alpha= 3(ex) lb=17] | HEUR[dsat=19 t19=0 t20=0] con_ok=NO
+
+Top 15 Constrained-Manifold (All Formally Verified Constraints Satisfied) Candidates:
+  # 1 [  SA_CON_DIFF_n25_n3_0_ELITE] n=25 m= 50 n3=0 girth=3 |E(L^2)|= 551 | PROVEN[omega=12 alpha= 5(ex) lb=12] | HEUR[dsat=18 t19=0 t20=0]
+  # 2 [  SA_CON_DIFF_n22_n3_0_ELITE] n=22 m= 44 n3=0 girth=3 |E(L^2)|= 477 | PROVEN[omega=12 alpha= 5(ex) lb=12] | HEUR[dsat=18 t19=0 t20=0]
+  # 3 [  SA_CON_DIFF_n30_n3_0_ELITE] n=30 m= 60 n3=0 girth=3 |E(L^2)|= 678 | PROVEN[omega=12 alpha= 7(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 4 [  SA_CON_DIFF_n30_n3_0_ELITE] n=30 m= 60 n3=0 girth=3 |E(L^2)|= 678 | PROVEN[omega=12 alpha= 7(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 5 [  SA_CON_DIFF_n28_n3_0_ELITE] n=28 m= 56 n3=0 girth=3 |E(L^2)|= 628 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 6 [  SA_CON_DIFF_n28_n3_0_ELITE] n=28 m= 56 n3=0 girth=3 |E(L^2)|= 621 | PROVEN[omega=12 alpha= 7(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 7 [  SA_CON_DIFF_n28_n3_0_ELITE] n=28 m= 56 n3=0 girth=3 |E(L^2)|= 615 | PROVEN[omega=12 alpha= 7(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 8 [  SA_CON_DIFF_n28_n3_0_ELITE] n=28 m= 56 n3=0 girth=3 |E(L^2)|= 615 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  # 9 [  SA_CON_DIFF_n26_n3_0_ELITE] n=26 m= 52 n3=0 girth=3 |E(L^2)|= 575 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #10 [  SA_CON_DIFF_n26_n3_0_ELITE] n=26 m= 52 n3=0 girth=3 |E(L^2)|= 575 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #11 [  SA_CON_DIFF_n26_n3_0_ELITE] n=26 m= 52 n3=0 girth=3 |E(L^2)|= 574 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #12 [  SA_CON_DIFF_n25_n3_0_ELITE] n=25 m= 50 n3=0 girth=3 |E(L^2)|= 567 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #13 [  SA_CON_DIFF_n26_n3_0_ELITE] n=26 m= 52 n3=0 girth=3 |E(L^2)|= 555 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #14 [  SA_CON_DIFF_n24_n3_0_ELITE] n=24 m= 48 n3=0 girth=3 |E(L^2)|= 534 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]
+  #15 [  SA_CON_DIFF_n25_n3_0_ELITE] n=25 m= 50 n3=0 girth=3 |E(L^2)|= 533 | PROVEN[omega=12 alpha= 6(ex) lb=12] | HEUR[dsat=17 t19=0 t20=0]

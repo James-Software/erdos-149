@@ -1,0 +1,5 @@
+bin/
+checkpoints/*.ckpt
+results/sat_certs/cand_*
+results/sat_certs/c11_circ_selftest*
+results/exhaustive_hard_candidates.txt

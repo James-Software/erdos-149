@@ -1,0 +1,24 @@
+{
+  "description": "Phase 2 constrained isomorphism-free exhaustive search configuration for Erdos Problem #149 (Delta <= 4, k = 20)",
+  "threads": 14,
+  "full_enumeration_range": {
+    "min_n": 5,
+    "max_n": 16,
+    "modes": ["4reg", "deg3"]
+  },
+  "extended_deg3_range": {
+    "min_n": 17,
+    "max_n": 18,
+    "modes": ["deg3"]
+  },
+  "constraints_enforced": [
+    "simple_max_deg_4 (ErdosProof.minimal_counterexample_simple_18)",
+    "min_deg_ge_3 (ErdosProof.minimal_counterexample_min_deg_three)",
+    "diamond_free_and_k4_free (ErdosProof.minimal_counterexample_no_diamond_19, minimal_counterexample_no_k4_19)",
+    "k23_k24_k33_free (ErdosProof.minimal_counterexample_no_k23_20, minimal_counterexample_no_k24_20, minimal_counterexample_no_k33_20)",
+    "deg3_extension_ge_18 (ErdosProof.deg_three_extension_20)",
+    "essentially_5_edge_connected (ErdosProof.minimal_simple_counterexample_no_nontrivial_4cut_19)"
+  ],
+  "checkpoint_dir": "counterexample-search/checkpoints",
+  "zero_loss_verified_against_oeis_a006820": [5, 6, 7, 8, 9, 10, 11, 12]
+}

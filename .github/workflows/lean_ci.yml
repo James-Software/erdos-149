@@ -26,17 +26,45 @@ jobs:
       - name: Build ErdosProof with lean-action
         uses: leanprover/lean-action@v1
         with:
-          lean-project-path: ErdosProof
+          lake-package-directory: ErdosProof
 
       - name: Audit axioms for all 45 top-level theorems
         working-directory: ErdosProof
         run: |
+          export PATH="$HOME/.elan/bin:$PATH"
           lake env lean scripts/audit_axioms.lean | tee /tmp/axioms.txt
-          # Verify every printed axiom line uses only standard axioms
-          if grep -E "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler" /tmp/axioms.txt; then
-            echo "Non-standard axiom detected!"
-            exit 1
-          fi
+          python3 - <<'EOF'
+          import re, sys
+          allowed = {"propext", "Classical.choice", "Quot.sound"}
+          text = " ".join(open("/tmp/axioms.txt").read().split())
+          pat = re.compile(
+              r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)"
+          )
+          count = 0
+          pos = 0
+          for m in pat.finditer(text):
+              gap = text[pos:m.start()].strip()
+              if gap:
+                  print(f"FAIL: unexpected output fragment: {gap!r}")
+                  sys.exit(1)
+              name, ax_str = m.group(1), m.group(2)
+              if ax_str is not None:
+                  axioms = {a.strip() for a in ax_str.split(",") if a.strip()}
+                  bad = axioms - allowed
+                  if bad:
+                      print(f"FAIL: {name} uses non-standard axioms: {sorted(bad)}")
+                      sys.exit(1)
+              count += 1
+              pos = m.end()
+          tail = text[pos:].strip()
+          if tail:
+              print(f"FAIL: trailing unexpected output: {tail!r}")
+              sys.exit(1)
+          if count != 45:
+              print(f"FAIL: expected 45 audited theorems, got {count}")
+              sys.exit(1)
+          print(f"PASS: all {count} theorems use only standard axioms {sorted(allowed)}.")
+          EOF
 
   computational-verification:
     name: Python & C++ Reproducibility Checks

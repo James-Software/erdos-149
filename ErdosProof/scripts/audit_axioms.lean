@@ -1,5 +1,5 @@
 /-
-  Reproducible axiom audit for all 45 top-level theorems in `ErdosProof`.
+  Reproducible axiom audit for all 62 top-level theorems in `ErdosProof`.
   Run from `ErdosProof/`: `lake env lean scripts/audit_axioms.lean`
 -/
 import ErdosProof
@@ -58,3 +58,26 @@ import ErdosProof
 #print axioms ErdosProof.minimal_counterexample_no_k33_20
 #print axioms ErdosProof.minimal_counterexample_no_k24_20
 #print axioms ErdosProof.minimal_counterexample_no_k23_20
+
+-- 6. ShortCycleReductions.lean (4 theorems)
+#print axioms ErdosProof.deg_three_nbr_in_triangle_20
+#print axioms ErdosProof.minimal_counterexample_no_tri_at_deg3_neighbor_20
+#print axioms ErdosProof.bowtie_reduction_20
+#print axioms ErdosProof.minimal_counterexample_no_bowtie_20
+
+-- 7. HouseDumbbellC3C4.lean (6 theorems)
+#print axioms ErdosProof.house_reduction_20
+#print axioms ErdosProof.minimal_counterexample_no_house_20
+#print axioms ErdosProof.dumbbell_reduction_20
+#print axioms ErdosProof.minimal_counterexample_no_dumbbell_20
+#print axioms ErdosProof.c3_c4_vertex_reduction_20
+#print axioms ErdosProof.minimal_counterexample_no_c3_c4_vertex_20
+
+-- 8. StructuralBounds.lean (7 theorems)
+#print axioms ErdosProof.closed_tri_edge_nbhd_edges_le_seven
+#print axioms ErdosProof.closed_edge_nbhd_edges_le_ten
+#print axioms ErdosProof.minimal_counterexample_closed_edge_nbhd_le_ten
+#print axioms ErdosProof.minimal_counterexample_closed_tri_edge_nbhd_le_seven
+#print axioms ErdosProof.triangle_edge_conflict_deg_le_twenty
+#print axioms ErdosProof.minimal_counterexample_triangle_card_ge_15
+#print axioms ErdosProof.strong_clique_matching_le_seven

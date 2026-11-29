@@ -272,6 +272,84 @@ int main() {
         std::cout << "[PASS] Test 4: C5 blowup invariants verified (omega=20, alpha_ind=1, 20-col SAT, 19-col UNSAT).\n";
     }
 
+    // Test 5: Regression test for undirected unit-capacity max-flow double-cancellation (cap in {0,1,2})
+    {
+        SmallGraph g(8);
+        const std::pair<int, int> es[] = {
+            {0, 1}, {1, 2}, {2, 7}, {0, 3}, {3, 2}, {1, 4},
+            {4, 7}, {0, 5}, {5, 2}, {1, 6}, {6, 7}
+        };
+        for (auto [u, v] : es) g.add_edge(u, v);
+        int sf = small_edge_connectivity_capped(g, 1u << 0, 1u << 7, 5);
+        assert(sf == 3);
+        Graph gg = Graph::from_small(g);
+        std::vector<uint8_t> dst(8, 0);
+        dst[7] = 1;
+        int gf = graph_edge_connectivity_capped(gg, {0}, dst, 5);
+        assert(gf == 3);
+        std::cout << "[PASS] Test 5: Undirected max-flow double-cancellation regression test passed (flow=3).\n";
+    }
+
+    // Test 6: Cross-validate incremental C7-C10 short-cycle pruning vs exact standalone checks
+    // (Bowtie, House, Dumbbell, C3+C4 vertex-sharing) across random graphs + targeted forbidden graphs.
+    {
+        int checked = 0;
+        for (int n = 6; n <= 14; ++n) {
+            for (int trial = 0; trial < 80; ++trial) {
+                SmallGraph g(n);
+                std::vector<std::pair<int, int>> pairs;
+                for (int u = 0; u < n; ++u)
+                    for (int v = u + 1; v < n; ++v) pairs.emplace_back(u, v);
+                std::shuffle(pairs.begin(), pairs.end(), rng);
+
+                uint32_t tri_mask = 0;
+                for (auto [u, v] : pairs) {
+                    if (g.deg[u] >= 4 || g.deg[v] >= 4) continue;
+                    bool pred = can_add_edge_diamond_k23(g, u, v) &&
+                                can_add_edge_short_cycles(g, u, v, tri_mask);
+                    g.add_edge(u, v);
+                    bool actual = is_diamond_free(g) && is_k23_free(g) && check_short_cycles_exact(g);
+                    assert(pred == actual);
+                    if (actual) {
+                        uint32_t cm = g.adj[u] & g.adj[v];
+                        if (cm) tri_mask |= (1u << u) | (1u << v) | cm;
+                    } else {
+                        g.remove_edge(u, v);
+                    }
+                }
+                // Cross-check SmallGraph vs Graph exact check
+                Graph gg = Graph::from_small(g);
+                assert(check_short_cycles_exact(g) == check_short_cycles_exact(gg));
+                checked++;
+            }
+        }
+        // Explicit negative tests for Bowtie, House, Dumbbell, and C3+C4 vertex-sharing
+        {
+            SmallGraph bowtie(5);
+            bowtie.add_edge(0,1); bowtie.add_edge(0,2); bowtie.add_edge(1,2);
+            bowtie.add_edge(0,3); bowtie.add_edge(0,4); bowtie.add_edge(3,4);
+            assert(!check_short_cycles_exact(bowtie));
+
+            SmallGraph house(5);
+            house.add_edge(0,1); house.add_edge(0,2); house.add_edge(1,2);
+            house.add_edge(1,3); house.add_edge(2,4); house.add_edge(3,4);
+            assert(!check_short_cycles_exact(house));
+
+            SmallGraph dumbbell(6);
+            dumbbell.add_edge(0,1); dumbbell.add_edge(0,2); dumbbell.add_edge(1,2);
+            dumbbell.add_edge(3,4); dumbbell.add_edge(3,5); dumbbell.add_edge(4,5);
+            dumbbell.add_edge(0,3);
+            assert(!check_short_cycles_exact(dumbbell));
+
+            SmallGraph c3c4(6);
+            c3c4.add_edge(0,1); c3c4.add_edge(0,2); c3c4.add_edge(1,2);
+            c3c4.add_edge(0,3); c3c4.add_edge(0,4); c3c4.add_edge(3,5); c3c4.add_edge(4,5);
+            assert(!check_short_cycles_exact(c3c4));
+        }
+        std::cout << "[PASS] Test 6: Cross-validated incremental & exact C7-C10 short-cycle checks across "
+                  << checked << " random graphs + 4 explicit forbidden configurations.\n";
+    }
+
     std::cout << "=== ALL CORE TESTS PASSED ===\n";
     return 0;
 }

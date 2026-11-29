@@ -1,6 +1,6 @@
 # Phase 1: Formally Verified Search-Space Reduction (`CONSTRAINTS.md`)
 
-Every mandatory restriction enforced by our exhaustive counterexample search is derived **strictly** from the formally verified Lean 4 theorems in [`../ErdosProof/`](../ErdosProof/) (45 top-level theorems, zero `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`). No heuristic or unproven assumption is ever imposed as a mandatory restriction.
+Every mandatory restriction enforced by our exhaustive counterexample search is derived **strictly** from the formally verified Lean 4 theorems in [`../ErdosProof/`](../ErdosProof/) (**62** top-level theorems across 8 modules, zero `sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`). No heuristic or unproven assumption is ever imposed as a mandatory restriction.
 
 ---
 
@@ -20,9 +20,13 @@ By [`exists_simple_noncolorable_subgraph_general`](../ErdosProof/ErdosProof/Stru
 | **C2** | Minimum degree $\delta(G) \ge 3$ ($\deg(v) \in \{3, 4\}$) | `minimal_counterexample_min_deg_three` (`StructuralReductions.lean:1249`) | Target degree sequence | `target_deg[u] ∈ {3, 4}` |
 | **C3** | Diamond-free ($K_4^-$-free) & $K_4$-free: $\forall u \sim v,\; |N(u) \cap N(v)| \le 1$ | `minimal_counterexample_no_diamond_19`, `minimal_counterexample_no_k4_19` (`K24K23.lean:3648,3671`) | **Yes (hereditary)** | `can_add_edge_diamond_k23` |
 | **C4** | No $K_{2,3}$ subgraph (induced or non-induced), hence no $K_{2,4}$ or $K_{3,3}$: $\forall u \neq v,\; |N(u) \cap N(v)| \le 2$ | `minimal_counterexample_no_k23_20`, `minimal_counterexample_no_k24_20`, `minimal_counterexample_no_k33_20` + C3 (`K24K23.lean:3690,3711,3734`) | **Yes (hereditary)** | `can_add_edge_diamond_k23` |
-| **C5** | For every degree-$3$ vertex $v_0$ and every incident edge $e^* = v_0 u$, $|\{f \in E(G - v_0) : \mathrm{Conflict}_G(e^*, f)\}| \ge 18$ | `deg_three_extension_20` (`StructuralReductions.lean:704`), plus `minimal_counterexample_no_adj_deg_three_20`, `minimal_counterexample_no_dist2_deg_three_20`, `deg_three_in_triangle_20`, `deg_three_in_four_cycle_20` | **Yes** (structural consequences are hereditary for fixed $V_3$) | `can_add_edge_deg3_monotone` + `check_deg3_extension_exact` |
+| **C5** | For every degree-$3$ vertex $v_0$ and every incident edge $e^* = v_0 u$, $|\{f \in E(G - v_0) : \mathrm{Conflict}_G(e^*, f)\}| \ge 18$ (including no triangle at any neighbor $u$ of $v_0$) | `deg_three_extension_20` (`StructuralReductions.lean:704`), `minimal_counterexample_no_adj_deg_three_20`, `minimal_counterexample_no_dist2_deg_three_20`, `deg_three_in_triangle_20`, `deg_three_in_four_cycle_20`, `minimal_counterexample_no_tri_at_deg3_neighbor_20` (`ShortCycleReductions.lean`) | **Yes** (structural consequences are hereditary for fixed $V_3$) | `can_add_edge_deg3_monotone` + `check_deg3_extension_exact` |
 | **C6** | Connected and essentially $5$-edge-connected ($\forall S,\; 2 \le |S| \le n-2 \implies |E(S, S^c)| \ge 5$) | `minimal_simple_counterexample_no_nontrivial_4cut_19` (`StructuralReductions.lean:1163`), `subgraph_density_of_cut_ge_five` (`StructuralReductions.lean:1201`) | Checked exactly at completion via max-flow | `is_essentially_5_edge_connected` |
-| **C7** | Edge count $|E(G)| \ge 21$ | Trivial: distinct colors on $\le 20$ edges form a valid strong $20$-coloring | Checked directly | Automatic for $n \ge 11$ ($4$-reg) and $n \ge 14$ (deg-$3$) |
+| **C7** | Bowtie-free: no two triangles share a vertex (every vertex lies in at most $1$ triangle) | `minimal_counterexample_no_bowtie_20` (`ShortCycleReductions.lean`) | **Yes (hereditary)** | `can_add_edge_short_cycles`, `check_short_cycles_exact` |
+| **C8** | House-free: no triangle shares an edge with a $4$-cycle | `minimal_counterexample_no_house_20` (`HouseDumbbellC3C4.lean`) | **Yes (hereditary)** | `can_add_edge_short_cycles`, `check_short_cycles_exact` |
+| **C9** | Dumbbell-free: no edge joins two vertex-disjoint triangles | `minimal_counterexample_no_dumbbell_20` (`HouseDumbbellC3C4.lean`) | **Yes (hereditary)** | `can_add_edge_short_cycles`, `check_short_cycles_exact` |
+| **C10** | $C_3$–$C_4$-vertex-free: no triangle and $4$-cycle share a vertex | `minimal_counterexample_no_c3_c4_vertex_20` (`HouseDumbbellC3C4.lean`) | **Yes (hereditary)** | `can_add_edge_short_cycles`, `check_short_cycles_exact` |
+| **C11** | Triangle order bound & edge count: if $G$ contains a triangle then $|V(G)| \ge 15$; also $|E(G)| \ge 21$ | `minimal_counterexample_triangle_card_ge_15` (`StructuralBounds.lean`); distinct colors on $\le 20$ edges | Checked at root selection | 2-case 4-reg root (`t_max = 1` skipped for $n < 15$) |
 
 ---
 
@@ -45,44 +49,45 @@ In `StructuralReductions.lean`, `deg_v0_conflict_cover` and `deg_v0_conflict_car
 
 **Immediate Corollaries on the Number $n_3$ of Degree-$3$ Vertices:**
 - By the handshaking lemma, $4n - n_3 = 2|E(G)|$, so **$n_3$ must be even**.
-- If $n_3 \ge 1$, the closed $2$-ball $B_2(v_0) = \{v_0\} \cup N_1(v_0) \cup N_2(v_0)$ is a tree of $1 + 3 + 9 = 13$ distinct vertices in which all $12$ vertices of $N_1(v_0) \cup N_2(v_0)$ have degree $4$. Hence $n - n_3 \ge 12$, i.e., **$n_3 \le n - 12$**.
+- If $n_3 \ge 1$, the closed $2$-ball $B_2(v_0) = \{v_0\} \cup N_1(v_0) \cup N_2(v_0)$ **contains a spanning tree** of $1 + 3 + 9 = 13$ distinct vertices in which all $12$ vertices of $N_1(v_0) \cup N_2(v_0)$ have degree $4$, $N_1(v_0)$ is independent, and each branch $N(u_i) \setminus \{v_0\}$ is independent. *(Important distinction: $B_2(v_0)$ is **not** required to be an induced tree — cross-branch edges joining $N(u_i) \setminus \{v_0\}$ to $N(u_j) \setminus \{v_0\}$ for $i \neq j$, forming $5$-cycles through $v_0$, are permitted by `deg_three_extension_20` and in fact occur in all $3$ eligible $n = 14, n_3 = 2$ graphs. Our generator in `exhaustive_search.cpp` fixes only the $12$ spanning-tree edges and permits all cross-branch edges in $N_2(v_0)$.)* Because all $12$ vertices of $N_1(v_0) \cup N_2(v_0)$ have degree $4$, $n - n_3 \ge 12$, i.e., **$n_3 \le n - 12$**.
 - Since any two distinct degree-$3$ vertices have distance $\ge 3$, their closed neighborhoods $N[v]$ ($|N[v]| = 4$) are pairwise disjoint, hence **$4 n_3 \le n$**.
 - **Consequence for $n \le 13$:** Since $n_3$ is even and $n_3 \le n - 12 \le 1$, **$n_3 = 0$ is forced for every minimal counterexample with $n \le 13$**. Degree-$3$ vertices first become feasible at $n = 14$ ($n_3 = 2$), and $n_3 = 4$ first becomes feasible at $n = 16$.
 
-### 3.3 Exact Partition of Diamond-Free $4$-Regular Graphs into 3 Disjoint Cases
-In any diamond-free $4$-regular graph $G$, every edge lies in at most $1$ triangle, so every vertex $v$ lies in $t(v) \in \{0, 1, 2\}$ triangles. Partitioning by $t_{\max}(G) = \max_{v \in V} t(v) \in \{0, 1, 2\}$ and labeling a vertex achieving $t_{\max}$ as vertex $0$:
+### 3.3 Exact Partition of C1–C10 $4$-Regular Graphs into 2 Disjoint Cases
+Under the original C1–C6 constraints, diamond-free $4$-regular graphs partitioned into 3 disjoint cases by $t_{\max}(G) = \max_{v \in V} t(v) \in \{0, 1, 2\}$. With the new Lean-verified **bowtie-free** (`minimal_counterexample_no_bowtie_20`, C7) and **triangle-order** (`minimal_counterexample_triangle_card_ge_15`, C11) theorems:
+- **$t_{\max} = 2$ (bowtie at $0$)** is **eliminated completely** at $k = 20$.
 - **$t_{\max} = 0$ (triangle-free):** $G$ has no triangles (`adj[u] & adj[v] == 0`); $N(0) = \{1,2,3,4\}$, $N(1) = \{0,5,6,7\}$, and by C4 ($|N(1) \cap N(2)| \le 2$ with $0 \in N(1) \cap N(2)$), $|N(2) \cap \{5,6,7\}| \in \{0, 1\}$, fixing $N(2)$ to either $\{0,5,8,9\}$ or $\{0,8,9,10\}$.
-- **$t_{\max} = 1$ (vertex-disjoint triangles):** No vertex lies in $2$ triangles; $N(0) = \{1,2,3,4\}$ with $1 \sim 2$, $N(1) = \{0,2,5,6\}$, $N(2) = \{0,1,7,8\}$.
-- **$t_{\max} = 2$ (bowtie at $0$):** $N(0) = \{1,2,3,4\}$ with $1 \sim 2, 3 \sim 4$, $N(1) = \{0,2,5,6\}$, $N(2) = \{0,1,7,8\}$.
+- **$t_{\max} = 1$ (strictly isolated triangles, $n \ge 15$ only):** By `minimal_counterexample_triangle_card_ge_15`, no minimal counterexample with $n \le 14$ can contain a triangle, so Case 1 is generated only for $n \ge 15$. Every triangle $\{0, 1, 2\}$ has $6$ distinct outer neighbors $\{3, 4\} = N(0) \setminus \{1,2\}$, $\{5, 6\} = N(1) \setminus \{0,2\}$, $\{7, 8\} = N(2) \setminus \{0,1\}$ that form an independent set (no bowtie, no house), lie in no triangles (no dumbbell), and have no common neighbor between any pair $\{3,4\}, \{5,6\}, \{7,8\}$ outside $\{0,1,2\}$ (no $C_3$–$C_4$ vertex).
 
-This partition is **100% complete** (zero missing isomorphism classes), independently verified against unconstrained OEIS A006820 enumeration across all $n = 5..12$.
+This 2-case partition is **100% complete** (zero missing isomorphism classes), independently cross-validated both against unconstrained OEIS A006820 enumeration ($n = 5..12$) and against Brendan McKay's `nauty` (`geng -q -c -d4 -D4 n`) across **100% of all $8{,}943{,}749$ connected $4$-regular graphs on $5 \le n \le 16$ vertices**.
 
 ### 3.4 Exact Essential $5$-Edge-Connectivity Test (C6)
 Given $\delta(G) \ge 3$ and connectivity:
 1. Check $3$-edge-connectivity ($\lambda(0, v) \ge 3$ for all $v \neq 0$). Any cut of size $\le 2$ is automatically nontrivial since $\delta(G) \ge 3$.
 2. Once $3$-edge-connected, any nontrivial cut $S$ ($2 \le |S| \le n - 2$) of size $\le 4$ with $0 \in S$ must contain an edge $e_1 = (0, u)$ inside $S$ (else moving $0$ to $S^c$ produces a nonempty proper cut of size $\le 4 - \deg(0) \le 1 < 3$) and an edge $e_2 = (x, y)$ inside $S^c$ (else $|E(S, S^c)| = \sum_{w \in S^c} \deg(w) \ge 3|S^c| \ge 6$). Conversely, any disjoint $e_1 = (0, u)$ and $e_2 = (x, y)$ with $\lambda(\{0, u\}, \{x, y\}) \le 4$ witnesses a nontrivial $\le 4$-cut.
 
+*(Audit fix: In `constraints.hpp`, both `small_edge_connectivity_capped` and `graph_edge_connectivity_capped` now maintain exact undirected unit-capacity residual capacities $\{0, 1, 2\}$ on reverse arcs rather than binary $\{0, 1\}$ capacities, verified by unit regression Test 5 in `src/test_suite.cpp` and against exact cut enumeration.)*
+
 ### 3.5 Why `ImprovedGluing.lean` Does Not Forbid $5$-Cuts at $k = 20$
 `ImprovedGluing.lean` proves gluing at $k \ge \Delta t + \Delta - 2$. For $\Delta = 4, t = 4$ this gives $k \ge 18$ (already superseded at $k = 20$ by `FourCutGluing.lean` at $k \ge 19$). For $\Delta = 4, t = 5$, $\Delta t + \Delta - 2 = 22 > 20$, so $5$-cuts are **not** forbidden at $k = 20$ and are explicitly permitted by our search.
 
 ---
 
-## 4. Quantified Search-Space Reduction ($5 \le n \le 16$, $4$-Regular)
+## 4. Quantified Search-Space Reduction ($5 \le n \le 16$, $4$-Regular; Cross-Checked with `nauty`)
 
-| $n$ | Total Connected $4$-Regular (OEIS A006820) | Eligible Unique Classes (C1–C6) | Isomorphism-Class Reduction |
-| --: | ----------------------------------------: | ------------------------------: | --------------------------: |
-| 5 | 1 | 0 | **100.00%** |
-| 6 | 1 | 0 | **100.00%** |
-| 7 | 2 | 0 | **100.00%** |
-| 8 | 6 | 0 | **100.00%** |
-| 9 | 16 | 1 | **93.75%** |
-| 10 | 59 | 2 | **96.61%** |
-| 11 | 265 | 2 | **99.25%** |
-| 12 | 1,544 | 40 | **97.41%** |
-| 13 | 10,778 | 281 | **97.39%** |
-| 14 | 88,168 | 2,955 | **96.65%** |
-| 15 | 805,491 | 35,461 | **95.60%** |
-| 16 | 8,037,418 | 455,086 | **94.34%** |
-| **Total ($5..16$)** | **8,943,749** | **493,828** | **94.48%** |
+| $n$ | Total Connected $4$-Regular (OEIS A006820 / `nauty`) | Eligible Classes (C1–C6) | Eligible Classes (**C1–C10**) | C1–C10 Reduction vs. OEIS | C1–C10 vs. C1–C6 Factor |
+| --: | ---------------------------------------------------: | -----------------------: | ----------------------------: | ------------------------: | ----------------------: |
+| 5–8 | 10 | 0 | **0** | **100.00%** | — |
+| 9 | 16 | 1 | **0** | **100.00%** | $\infty$ |
+| 10 | 59 | 2 | **0** | **100.00%** | $\infty$ |
+| 11 | 265 | 2 | **0** | **100.00%** | $\infty$ |
+| 12 | 1,544 | 40 | **1** | **99.94%** | **40.0×** |
+| 13 | 10,778 | 281 | **1** | **99.99%** | **281.0×** |
+| 14 | 88,168 | 2,955 | **12** | **99.99%** | **246.3×** |
+| 15 | 805,491 | 35,461 | **87** | **99.99%** | **407.6×** |
+| 16 | 8,037,418 | 455,086 | **1,302** | **99.98%** | **349.5×** |
+| **Total ($5..16$)** | **8,943,749** | **493,828** | **1,403** | **99.984%** | **352.0×** |
 
-In addition, for graphs containing degree-$3$ vertices ($n_3 \ge 2$), constraints C1–C6 reduce the space to **0** graphs for $n \le 13$, **3** unique graphs at $n = 14$, **18** at $n = 15$, **787** at $n = 16$, **28,313** at $n = 17$, and **961,387** at $n = 18$.
+Every count in both the C1–C6 and C1–C10 columns above was independently reproduced to the exact integer using Brendan McKay's `nauty` (`geng -q -c -d4 -D4 n`). Notably, among all $8{,}037{,}418$ connected $4$-regular graphs on $n = 16$ vertices, only **$4$** eligible C1–C10 graphs contain even a single triangle (all remaining $1{,}298$ are triangle-free).
+
+For graphs containing degree-$3$ vertices ($n_3 \ge 2$), constraints C1–C10 reduce the eligible space to **0** graphs for $n \le 13$, **1** unique graph at $n = 14$ ($n_3 = 2$), **12** at $n = 15$ ($n_3 = 2$), **313** at $n = 16$ ($312$ with $n_3 = 2$, $1$ with $n_3 = 4$), **6,811** at $n = 17$ ($6{,}810$ with $n_3 = 2$, $1$ with $n_3 = 4$), and **205,050** at $n = 18$ ($204{,}978$ with $n_3 = 2$, $72$ with $n_3 = 4$).

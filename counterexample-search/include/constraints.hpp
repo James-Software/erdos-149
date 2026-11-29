@@ -21,13 +21,14 @@ struct ConstraintReport {
     bool min_deg_ge3 = true;              // minimal_counterexample_min_deg_three
     bool diamond_free = true;             // minimal_counterexample_no_diamond_19 (also implies no K4)
     bool k23_free = true;                 // minimal_counterexample_no_k23_20 + no_diamond_19 (implies no K24, K33)
+    bool short_cycles_valid = true;       // no_bowtie_20 + no_house_20 + no_dumbbell_20 + no_c3_c4_vertex_20
     bool deg3_valid = true;               // deg_three_extension_20 (subsumes adj/dist2/C3/C4/nbr-C3)
     bool connected = true;                // minimal_simple_counterexample_no_nontrivial_4cut_19
     bool essentially_5_ec = true;         // minimal_simple_counterexample_no_nontrivial_4cut_19
 
     bool all_ok() const {
         return simple_and_max_deg4 && min_deg_ge3 && diamond_free && k23_free &&
-               deg3_valid && connected && essentially_5_ec;
+               short_cycles_valid && deg3_valid && connected && essentially_5_ec;
     }
 };
 
@@ -76,6 +77,191 @@ inline bool can_add_edge_diamond_k23(const SmallGraph& g, int u, int v) {
         }
     }
 
+    return true;
+}
+
+// Incremental monotone check for the 4 Lean-verified k=20 short-cycle reductions:
+//   - Bowtie-free (`minimal_counterexample_no_bowtie_20`)
+//   - House-free (`minimal_counterexample_no_house_20`)
+//   - Dumbbell-free (`minimal_counterexample_no_dumbbell_20`)
+//   - C3+C4 vertex-disjoint (`minimal_counterexample_no_c3_c4_vertex_20`)
+// Assumes `g` already satisfies diamond-free, K23-free, and these 4 constraints, with `in_tri_mask` exact.
+inline bool can_add_edge_short_cycles(const SmallGraph& g, int u, int v, uint32_t in_tri_mask) {
+    uint32_t au = g.adj[u], av = g.adj[v];
+    uint32_t common = au & av;
+    bool u_tri = (in_tri_mask >> u) & 1u;
+    bool v_tri = (in_tri_mask >> v) & 1u;
+
+    // 1. Dumbbell-free (Case A): both u and v already in triangles -> adding (u, v) joins two triangles
+    if (u_tri && v_tri) return false;
+
+    // 2. If (u, v) creates a triangle (u, v, w):
+    if (common) {
+        if (__builtin_popcount(common) > 1) return false;  // diamond
+        int w = __builtin_ctz(common);
+        uint32_t tset = (1u << u) | (1u << v) | (1u << w);
+        // Bowtie-free: none of u, v, w already in a triangle
+        if (tset & in_tri_mask) return false;
+        uint32_t out_u = au & ~tset;
+        uint32_t out_v = av & ~tset;
+        uint32_t out_w = g.adj[w] & ~tset;
+        // Dumbbell-free (Case B): none of u, v, w adjacent to an existing triangle
+        if ((out_u | out_v | out_w) & in_tri_mask) return false;
+        // House-free (Case A): no edge between out_u, out_v, out_w
+        uint32_t tmp = out_u;
+        while (tmp) {
+            int x = __builtin_ctz(tmp); tmp &= tmp - 1;
+            if (g.adj[x] & (out_v | out_w)) return false;
+        }
+        tmp = out_v;
+        while (tmp) {
+            int x = __builtin_ctz(tmp); tmp &= tmp - 1;
+            if (g.adj[x] & out_w) return false;
+        }
+        // C3+C4 vertex-disjoint (Case B): no two outer neighbors of the same triangle vertex share a neighbor != T
+        for (uint32_t oa : {out_u, out_v, out_w}) {
+            if (__builtin_popcount(oa) >= 2) {
+                int x = __builtin_ctz(oa);
+                uint32_t rest = oa & (oa - 1);
+                while (rest) {
+                    int y = __builtin_ctz(rest); rest &= rest - 1;
+                    if ((g.adj[x] & g.adj[y]) & ~tset) return false;
+                }
+            }
+        }
+    }
+
+    // 3. House-free (Case B): (u, v) closes a C4 sharing an edge with an existing triangle
+    uint32_t tu = au & in_tri_mask;
+    uint32_t tv = av & in_tri_mask;
+    if (tu && tv) {
+        uint32_t tmp = tu;
+        while (tmp) {
+            int a = __builtin_ctz(tmp); tmp &= tmp - 1;
+            if (g.adj[a] & tv) return false;
+        }
+    }
+
+    // 4. C3+C4 vertex-disjoint (Case A): (u, v) closes a C4 containing an existing triangle vertex
+    if (u_tri) {
+        uint32_t nu = au;
+        while (nu) {
+            int x = __builtin_ctz(nu); nu &= nu - 1;
+            if (g.adj[x] & av) return false;
+        }
+    }
+    if (v_tri) {
+        uint32_t nv = av;
+        while (nv) {
+            int x = __builtin_ctz(nv); nv &= nv - 1;
+            if (g.adj[x] & au) return false;
+        }
+    }
+    if (tu) {
+        uint32_t tmp = tu;
+        while (tmp) {
+            int t = __builtin_ctz(tmp); tmp &= tmp - 1;
+            if (g.adj[t] & av) return false;
+        }
+    }
+    if (tv) {
+        uint32_t tmp = tv;
+        while (tmp) {
+            int t = __builtin_ctz(tmp); tmp &= tmp - 1;
+            if (g.adj[t] & au) return false;
+        }
+    }
+    return true;
+}
+
+// Standalone exact check for Bowtie-free, House-free, Dumbbell-free, and C3+C4 vertex-disjoint.
+inline bool check_short_cycles_exact(const SmallGraph& g) {
+    uint32_t tri_mask = 0;
+    int tris[MAX_SMALL_N][3];
+    int tcnt = 0;
+    for (int u = 0; u < g.n; ++u) {
+        for (int v = u + 1; v < g.n; ++v) {
+            if (!((g.adj[u] >> v) & 1u)) continue;
+            uint32_t cm = g.adj[u] & g.adj[v];
+            if (!cm) continue;
+            if (__builtin_popcount(cm) >= 2) return false;  // diamond
+            int w = __builtin_ctz(cm);
+            if (w > v) {
+                uint32_t m3 = (1u << u) | (1u << v) | (1u << w);
+                if (tri_mask & m3) return false;  // bowtie
+                tri_mask |= m3;
+                tris[tcnt][0] = u; tris[tcnt][1] = v; tris[tcnt][2] = w;
+                tcnt++;
+            }
+        }
+    }
+    for (int t = 0; t < tcnt; ++t) {
+        int a = tris[t][0], b = tris[t][1], c = tris[t][2];
+        uint32_t tset = (1u << a) | (1u << b) | (1u << c);
+        uint32_t oa = g.adj[a] & ~tset;
+        uint32_t ob = g.adj[b] & ~tset;
+        uint32_t oc = g.adj[c] & ~tset;
+        if ((oa | ob | oc) & tri_mask) return false;  // dumbbell
+        uint32_t tmp = oa;
+        while (tmp) { int x = __builtin_ctz(tmp); tmp &= tmp - 1; if (g.adj[x] & (ob | oc)) return false; }  // house
+        tmp = ob;
+        while (tmp) { int x = __builtin_ctz(tmp); tmp &= tmp - 1; if (g.adj[x] & oc) return false; }  // house
+        for (uint32_t ox : {oa, ob, oc}) {
+            if (__builtin_popcount(ox) >= 2) {
+                int x = __builtin_ctz(ox);
+                uint32_t rest = ox & (ox - 1);
+                while (rest) {
+                    int y = __builtin_ctz(rest); rest &= rest - 1;
+                    if ((g.adj[x] & g.adj[y]) & ~tset) return false;  // C3+C4 vertex-sharing
+                }
+            }
+        }
+    }
+    return true;
+}
+
+inline bool check_short_cycles_exact(const Graph& g) {
+    if (g.n <= MAX_SMALL_N && g.is_simple()) return check_short_cycles_exact(g.to_small());
+    std::vector<std::vector<uint8_t>> mat(g.n, std::vector<uint8_t>(g.n, 0));
+    for (auto [u, v] : g.edges) mat[u][v] = mat[v][u] = 1;
+    std::vector<int> in_tri(g.n, -1);
+    std::vector<std::array<int, 3>> tris;
+    for (int u = 0; u < g.n; ++u) {
+        for (int v : g.adj[u]) {
+            if (v <= u) continue;
+            for (int w : g.adj[u]) {
+                if (w <= v || !mat[v][w]) continue;
+                if (in_tri[u] != -1 || in_tri[v] != -1 || in_tri[w] != -1) return false;  // diamond or bowtie
+                int tid = (int)tris.size();
+                in_tri[u] = in_tri[v] = in_tri[w] = tid;
+                tris.push_back({u, v, w});
+            }
+        }
+    }
+    for (size_t tid = 0; tid < tris.size(); ++tid) {
+        auto [a, b, c] = tris[tid];
+        std::vector<int> out[3];
+        int tv[3] = {a, b, c};
+        for (int i = 0; i < 3; ++i) {
+            for (int x : g.adj[tv[i]]) {
+                if (x == a || x == b || x == c) continue;
+                if (in_tri[x] != -1) return false;  // dumbbell
+                out[i].push_back(x);
+            }
+        }
+        for (int i = 0; i < 3; ++i)
+            for (int j = i + 1; j < 3; ++j)
+                for (int x : out[i])
+                    for (int y : out[j])
+                        if (x == y || mat[x][y]) return false;  // diamond or house
+        for (int i = 0; i < 3; ++i)
+            for (size_t p = 0; p < out[i].size(); ++p)
+                for (size_t q = p + 1; q < out[i].size(); ++q) {
+                    int x = out[i][p], y = out[i][q];
+                    for (int z : g.adj[x])
+                        if (z != a && z != b && z != c && mat[y][z]) return false;  // C3+C4 vertex-sharing
+                }
+    }
     return true;
 }
 
@@ -161,13 +347,20 @@ inline bool can_add_edge_deg3_monotone(const SmallGraph& g, int u, int v, uint32
 // Exact Max-Flow (Unit-Capacity) for Essential 5-Edge-Connectivity
 // ============================================================================
 
-// Computes min(cap_limit, edge-connectivity between S_mask and T_mask) in SmallGraph.
-// Uses augmenting-path BFS (unit capacities, terminates as soon as flow == cap_limit).
+// Computes min(cap_limit, edge-connectivity between src_mask and dst_mask) in SmallGraph.
+// Uses augmenting-path BFS on an undirected unit-capacity graph.
+// Exact residual capacity invariant: every undirected edge {u, v} starts with cap(u->v)=1, cap(v->u)=1
+// and maintains cap(u->v) + cap(v->u) = 2 with cap in {0, 1, 2}. Stored via two bitmasks:
+//   c1[u] has bit v set iff cap(u->v) >= 1
+//   c2[u] has bit v set iff cap(u->v) == 2
 inline int small_edge_connectivity_capped(const SmallGraph& g, uint32_t src_mask, uint32_t dst_mask,
                                           int cap_limit) {
-    // Residual adjacency bitmasks: res[u] has bit v set iff directed edge u->v has residual cap 1.
-    uint32_t res[MAX_SMALL_N];
-    for (int i = 0; i < g.n; ++i) res[i] = g.adj[i];
+    uint32_t c1[MAX_SMALL_N];
+    uint32_t c2[MAX_SMALL_N];
+    for (int i = 0; i < g.n; ++i) {
+        c1[i] = g.adj[i];
+        c2[i] = 0u;
+    }
 
     int flow = 0;
     int parent[MAX_SMALL_N];
@@ -186,7 +379,7 @@ inline int small_edge_connectivity_capped(const SmallGraph& g, uint32_t src_mask
         int hit = -1;
         while (qh < qt && hit == -1) {
             int u = q[qh++];
-            uint32_t nb = res[u] & ~vis;
+            uint32_t nb = c1[u] & ~vis;
             while (nb) {
                 int v = __builtin_ctz(nb);
                 nb &= nb - 1;
@@ -200,12 +393,22 @@ inline int small_edge_connectivity_capped(const SmallGraph& g, uint32_t src_mask
             }
         }
         if (hit == -1) break;
-        // Augment along path
+        // Augment along path: cap(p -> cur)-- and cap(cur -> p)++
         int cur = hit;
         while (parent[cur] != -1) {
             int p = parent[cur];
-            res[p] &= ~(1u << cur);
-            res[cur] |= (1u << p);
+            uint32_t bit_c = 1u << cur;
+            uint32_t bit_p = 1u << p;
+            if (c2[p] & bit_c) {
+                c2[p] &= ~bit_c;
+            } else {
+                c1[p] &= ~bit_c;
+            }
+            if (c1[cur] & bit_p) {
+                c2[cur] |= bit_p;
+            } else {
+                c1[cur] |= bit_p;
+            }
             cur = p;
         }
         flow++;
@@ -309,8 +512,8 @@ inline int graph_edge_connectivity_capped(const Graph& g, const std::vector<int>
         int cur = hit;
         while (par_v[cur] != -1) {
             int ei = par_e[cur];
-            cap[ei] = 0;
-            cap[rev[ei]] = 1;
+            cap[ei]--;
+            cap[rev[ei]]++;
             cur = par_v[cur];
         }
         flow++;
@@ -391,7 +594,7 @@ inline bool check_deg3_extension_exact(const SmallGraph& g) {
             for (int x = 0; x < g.n; ++x) {
                 if (x == v0) continue;
                 uint32_t nb = g.adj[x] & ~(1u << v0);
-                nb &= (~0u << (x + 1));  // only y > x
+                nb &= (x + 1 < 32) ? (~0u << (x + 1)) : 0u;  // only y > x
                 if ((touch >> x) & 1u) {
                     cnt += __builtin_popcount(nb);
                 } else {
@@ -441,6 +644,7 @@ inline ConstraintReport check_all_constraints(const SmallGraph& g) {
     }
     r.diamond_free = is_diamond_free(g);
     r.k23_free = is_k23_free(g);
+    r.short_cycles_valid = check_short_cycles_exact(g);
     r.deg3_valid = check_deg3_extension_exact(g);
     r.connected = g.is_connected();
     r.essentially_5_ec = (r.min_deg_ge3 && r.connected) ? is_essentially_5_edge_connected(g) : false;
@@ -465,6 +669,7 @@ inline ConstraintReport check_all_constraints(const Graph& g) {
             if (cn >= 3) r.k23_free = false;
         }
     }
+    r.short_cycles_valid = check_short_cycles_exact(g);
     r.deg3_valid = check_deg3_extension_exact(g);
     r.connected = g.is_connected();
     r.essentially_5_ec = (r.min_deg_ge3 && r.connected) ? is_essentially_5_edge_connected(g) : false;

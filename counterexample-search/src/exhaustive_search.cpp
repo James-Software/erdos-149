@@ -64,19 +64,17 @@ struct SearchStats {
     double elapsed_sec = 0.0;
 };
 
-// Monotone check combining diamond-free, K23-free, triangle constraints (for t_max=0,1), and deg-3.
+// Monotone check combining diamond-free, K23-free, C7-C10 short-cycle constraints, and deg-3.
 static inline bool can_add_edge_all(const SmallGraph& g, int u, int v,
                                     const std::array<uint8_t, MAX_SMALL_N>& target_deg,
                                     uint32_t deg3_mask, uint32_t in_tri_mask,
-                                    bool forbid_triangles, bool max_one_tri_per_vertex) {
+                                    bool forbid_triangles, bool enforce_short_cycles) {
     if (g.deg[u] >= target_deg[u] || g.deg[v] >= target_deg[v]) return false;
     uint32_t common = g.adj[u] & g.adj[v];
     if (forbid_triangles && common) return false;
-    if (max_one_tri_per_vertex && common) {
-        if (__builtin_popcount(common) > 1) return false;
-        if (((1u << u) | (1u << v) | common) & in_tri_mask) return false;
-    }
     if (!can_add_edge_diamond_k23(g, u, v)) return false;
+    if (enforce_short_cycles && !forbid_triangles && !can_add_edge_short_cycles(g, u, v, in_tri_mask))
+        return false;
     if (deg3_mask && !can_add_edge_deg3_monotone(g, u, v, deg3_mask)) return false;
     return true;
 }
@@ -116,6 +114,7 @@ static void expand_state(SmallGraph& g, int u, int stop_u,
         out_res->passed_connected++;
 
         if (deg3_mask && !check_deg3_extension_exact(g)) return;
+        if (max_one_tri_per_vertex && !forbid_triangles && !check_short_cycles_exact(g)) return;
         out_res->passed_deg3_exact++;
 
         bool ess5 = is_essentially_5_edge_connected(g);
@@ -139,7 +138,7 @@ static void expand_state(SmallGraph& g, int u, int stop_u,
         auto cr = check_small_k_colorable(g, 20);
         if (cr.dsatur_colors > out_res->max_dsatur) out_res->max_dsatur = cr.dsatur_colors;
         if (cr.dsatur_colors > 20) out_res->dsatur_gt20++;
-        if (cr.dsatur_colors >= 19 || cr.needs_sat || !cr.colored_le_k) {
+        if (cr.dsatur_colors >= 18 || cr.needs_sat || !cr.colored_le_k) {
             out_res->hard_graphs.push_back(Graph::from_small(g).serialize());
         }
         if (cr.needs_sat) out_res->sat_escalated++;
@@ -246,26 +245,22 @@ static std::vector<WorkUnit> build_work_units_4reg(int n, int split_u) {
         }
     }
 
-    // Case 1: t_max = 1 (each vertex in <= 1 triangle; vertex 0 in triangle 0-1-2)
-    if (n >= 9) {
+    // Case 1: Contains at least one triangle (0,1,2).
+    // By Lean theorems `minimal_counterexample_no_bowtie_20`, `no_house_20`, `no_dumbbell_20`,
+    // `no_c3_c4_vertex_20`, and `minimal_counterexample_triangle_card_ge_15`:
+    //   - {3..8} are pairwise distinct outer neighbors forming an independent set
+    //   - N(3)\{0} = {9,10,11} and N(4)\{0} = {12,13,14} are disjoint from {0..8} and from each other
+    //   - Hence n >= 15 is mathematically forced!
+    if (n >= 15) {
         SmallGraph g(n);
-        for (int v = 1; v <= 4; ++v) g.add_edge(0, v);
-        g.add_edge(1, 2);
+        g.add_edge(0, 1); g.add_edge(0, 2); g.add_edge(1, 2);
+        g.add_edge(0, 3); g.add_edge(0, 4);
         g.add_edge(1, 5); g.add_edge(1, 6);
         g.add_edge(2, 7); g.add_edge(2, 8);
+        g.add_edge(3, 9); g.add_edge(3, 10); g.add_edge(3, 11);
+        g.add_edge(4, 12); g.add_edge(4, 13); g.add_edge(4, 14);
         uint32_t tri_mask = (1u << 0) | (1u << 1) | (1u << 2);
-        expand_state(g, 3, split_u, tdeg, 0, tri_mask, false, true, 1, &units, nullptr, nullptr, nullptr, false);
-    }
-
-    // Case 2: t_max = 2 (vertex 0 in bowtie: 0-1-2 and 0-3-4)
-    if (n >= 9) {
-        SmallGraph g(n);
-        for (int v = 1; v <= 4; ++v) g.add_edge(0, v);
-        g.add_edge(1, 2);
-        g.add_edge(3, 4);
-        g.add_edge(1, 5); g.add_edge(1, 6);
-        g.add_edge(2, 7); g.add_edge(2, 8);
-        expand_state(g, 3, split_u, tdeg, 0, 0, false, false, 2, &units, nullptr, nullptr, nullptr, false);
+        expand_state(g, 5, std::max(split_u, 7), tdeg, 0, tri_mask, false, true, 1, &units, nullptr, nullptr, nullptr, false);
     }
 
     return units;
@@ -302,7 +297,7 @@ static std::vector<WorkUnit> build_work_units_deg3(int n, int n3, int split_u) {
     for (int k = 0; k < 3; ++k) g.add_edge(2, b + 3 + k);
     for (int k = 0; k < 3; ++k) g.add_edge(3, b + 6 + k);
 
-    expand_state(g, 4, split_u, tdeg, d3mask, 0, false, false, 3, &units, nullptr, nullptr, nullptr, false);
+    expand_state(g, 4, split_u, tdeg, d3mask, 0, false, true, 3, &units, nullptr, nullptr, nullptr, false);
     return units;
 }
 
@@ -489,7 +484,7 @@ static void verify_zero_loss_vs_unconstrained(int n) {
             if (!g.is_connected()) return;
             CanonKey ck = Canonicalizer::canonical_key(g);
             if (!unc_all.insert(ck).second) return;
-            if (is_diamond_free(g) && is_k23_free(g)) {
+            if (is_diamond_free(g) && is_k23_free(g) && check_short_cycles_exact(g)) {
                 unc_diam_k23.insert(ck);
                 if (is_essentially_5_edge_connected(g)) unc_elig.insert(ck);
             }

@@ -3,3 +3,6 @@ import ErdosProof.StructuralReductions
 import ErdosProof.ImprovedGluing
 import ErdosProof.DenseSubgraphs
 import ErdosProof.K24K23
+import ErdosProof.ShortCycleReductions
+import ErdosProof.HouseDumbbellC3C4
+import ErdosProof.StructuralBounds

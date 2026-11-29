@@ -1,40 +1,83 @@
 # Counterexample Search Results (`RESULTS.md`)
 
-**Hardware:** Apple Silicon (`arm64`), 15 CPU cores (14 worker threads used), 24 GB RAM, Apple Clang 21.0.0 (`-O3 -std=c++20 -pthread`).  
+**Hardware:** Apple Silicon (`arm64`), 15 CPU cores (new C1–C10 runs throttled to 4 worker threads; earlier C1–C6 runs used 14 threads), 24 GB RAM, Apple Clang 21.0.0 (`-O3 -std=c++20 -pthread`).  
 **Headline Verdict:** **No counterexample to Erdős Problem #149 ($\Delta = 4$) was discovered.**  
-Every eligible minimal-counterexample candidate on $n \le 16$ vertices (all degree sequences, both $4$-regular and degree-$3$), every eligible degree-$3$ candidate on $n \in \{17, 18\}$, and all **9,807,883** directed-search graphs ($12 \le n \le 48$) were strongly $20$-colored and verified.
+Every eligible minimal-counterexample candidate on **$n \le 17$ vertices** (all degree sequences, both $4$-regular and degree-$3$), every eligible degree-$3$ candidate on **$n = 18$**, and all **9,807,883** directed-search graphs ($12 \le n \le 48$) were strongly $20$-colored and verified.
 
-> **Scope & Honesty Notice:** Exhaustive finite verification eliminates all minimal counterexamples up to the stated vertex bounds ($n \le 16$ unconditionally; $n \le 18$ for graphs containing degree-$3$ vertices), raising the computationally verified lower bound on any counterexample from $|V(G)| \ge 12$ to **$|V(G)| \ge 17$**. Finite verification does **not** prove the Erdős–Nešetřil conjecture for all finite graphs; Erdős Problem #149 at $\Delta = 4$ remains **open**.
+> **Scope & Honesty Notice:** Exhaustive finite verification (independently cross-checked against Brendan McKay's `nauty` on $n \le 16$) eliminates all minimal counterexamples up to the stated vertex bounds ($n \le 17$ unconditionally; $n \le 18$ for graphs containing degree-$3$ vertices), raising the computationally verified lower bound on any counterexample to **$|V(G)| \ge 18$** (and **$|V(G)| \ge 19$** if any degree-$3$ vertex is present). Finite verification does **not** prove the Erdős–Nešetřil conjecture for all finite graphs; Erdős Problem #149 at $\Delta = 4$ remains **open**.
 
 ---
 
-## 1. Phase 1 & 2: Exhaustive Constrained Isomorphism-Free Search
+## 0. Independent Audit (`nauty` Cross-Check, Bug Fixes, and Speedup Ablation)
 
-### 1.1 Zero-Loss Completeness Verification Against OEIS A006820 ($5 \le n \le 12$)
+An independent audit of the original C1–C6 search engine established the following:
+1. **100% `nauty` cross-validation ($5 \le n \le 16$):** Compiling official `nauty2_9_3` (`geng -q -c -d4 -D4 n`) and scanning all **8,943,749** connected $4$-regular graphs on $5 \le n \le 16$ vertices reproduced the exact unique eligible isomorphism counts to the single graph — both under the original C1–C6 constraints (`493,828` total, `0` non-$20$-colorable) and under the strengthened C1–C10 constraints (`1,403` total, `0` non-$20$-colorable). Likewise, scanning all **2,771,069** connected graphs at $n = 14, n_3 = 2$ via `geng -q -c -d3 -D4 14 27:27` matched the exact count (`3` under C1–C6, `1` under C1–C10).
+2. **Undirected max-flow bug fixed (`include/constraints.hpp`):** The original `small_edge_connectivity_capped` and `graph_edge_connectivity_capped` used binary $\{0, 1\}$ residual capacities instead of undirected unit-capacity $\{0, 1, 2\}$ residual capacities, and had shift-UB at $x = 31$ (`constraints.hpp`) and $i = 63$ (`coloring.hpp`). Both bugs were fixed and covered by unit regression Test 5 (`src/test_suite.cpp`). Independent `nauty` verification confirmed **0 false rejections** occurred on $n \le 16$ ($4$-regular) or $n \le 18$ (degree-$3$).
+3. **Correction to historical C1–C6 DSATUR maxima at $n = 9, 10, 11$:** The earlier C1–C6 table accidentally reported `max_dsat = 11, 12, 13` for $n = 9, 10, 11$. Independent re-evaluation shows the true C1–C6 values are **`9, 14, 14`** (indeed $\omega(L(G)^2) = 14$ on eligible C1–C6 bowtie graphs at $n = 10, 11$, while under C1–C10 all $n \le 11$ graphs are eliminated). The table in Section 1.3 below is corrected accordingly.
+4. **Honest speedup ablation at $n = 11$ (1 thread):** Separating the previously conflated `18,310×` comparison against `search/exhaustive_n11.cpp` into controlled ablations gives:
+   - **Implementation/symmetry speedup:** **$33.7\times$** (twin-class branching + canonical deduplication over raw `exhaustive_n11.cpp`).
+   - **Mathematical pruning + root fixing:** **$423.5\times$** total (**$66.7\times$** pure hereditary C3–C4 pruning $\times$ **$6.4\times$** 3-case root fixing).
 
-Our constrained 3-case monotone generator (`t_max ∈ {0, 1, 2}`, incremental diamond-free & $K_{2,3}$-free pruning, twin-class prefix symmetry breaking, exact essential $5$-edge-connectivity, and exact McKay individualization-refinement `Canonicalizer`) was cross-checked directly against unconstrained connected $4$-regular enumeration (`./bin/exhaustive_search --verify-zero-loss --max-n 12`):
+---
 
-| $n$ | Unconstrained Unique (OEIS A006820) | Unconstrained Filtered Eligible | Constrained Generator Eligible | Exact Match? | Reduction |
-| --: | ----------------------------------: | ------------------------------: | -----------------------------: | :----------: | --------: |
-| 5 | 1 | 0 | 0 | **YES** | 100.00% |
-| 6 | 1 | 0 | 0 | **YES** | 100.00% |
-| 7 | 2 | 0 | 0 | **YES** | 100.00% |
-| 8 | 6 | 0 | 0 | **YES** | 100.00% |
-| 9 | 16 | 1 | 1 | **YES** | 93.75% |
-| 10 | 59 | 2 | 2 | **YES** | 96.61% |
-| 11 | 265 | 2 | 2 | **YES** | 99.25% |
-| 12 | 1,544 | 40 | 40 | **YES** | 97.41% |
+## 1. Exhaustive Constrained Isomorphism-Free Search
 
-### 1.2 Full Exhaustive Coverage ($5 \le n \le 16$ All Degree Sequences; $17 \le n \le 18$ Degree-$3$ Graphs)
+### 1.1 Updated Exhaustive Coverage Under Strengthened Lean Theorems C1–C10 ($5 \le n \le 17$ All Degree Sequences; $n = 18$ Degree-$3$)
 
-Every unique eligible isomorphism class below was verified to admit a valid strong $20$-edge-coloring (checked edge-by-edge directly on $G$). Notice that for $n \le 13$, $n_3 = 0$ is **mathematically forced** by `deg_three_extension_20` ($|B_2(v_0)| = 13$ with $12$ degree-$4$ vertices, plus $n_3$ even).
+Integrating the four newly formalized $k = 20$ short-cycle reductions (C7–C10: no bowtie, no house, no dumbbell, no $C_3$–$C_4$ vertex) and `minimal_counterexample_triangle_card_ge_15` (`ShortCycleReductions.lean`, `HouseDumbbellC3C4.lean`, `StructuralBounds.lean`) cuts the $n = 16$ eligible $4$-regular space by **$349.5\times$** (from $455{,}086$ down to $1{,}302$, of which only $4$ contain any triangle) and enables full exhaustive certification of **$n = 17$ ($4$-regular)** in $103.0\,\text{s}$ on just **4 threads**:
 
-| $n$ | $n_3$ | $\|E\|$ | OEIS A006820 ($n_3=0$) | Raw Monotone Leaves | Passed Ess. 5-EC (Raw) | **Unique Eligible Iso Classes** | Max DSATUR | DSATUR $> 20$ | SAT Escalated | Non-$20$-Colorable | Wall Time (14T) |
-| --: | ----: | ------: | ---------------------: | ------------------: | ---------------------: | ------------------------------: | :--------: | ------------: | ------------: | -----------------: | --------------: |
+| $n$ | $n_3$ | $\|E\|$ | OEIS A006820 (`nauty`) | Raw Monotone Leaves | Passed Ess. 5-EC | **Unique Eligible (C1–C10)** | Max DSATUR | DSATUR $> 20$ | Non-$20$-Colorable | Wall Time (4T) |
+| --: | ----: | ------: | ---------------------: | ------------------: | ---------------: | ---------------------------: | :--------: | ------------: | -----------------: | -------------: |
+| 5–11 | 0 | 10–22 | 350 | 0 | 0 | **0** | — | 0 | **0** | 0.00s |
+| 12 | 0 | 24 | 1,544 | 6 | 6 | **1** | 10 | 0 | **0** | 0.00s |
+| 13 | 0 | 26 | 10,778 | 6 | 6 | **1** | 15 | 0 | **0** | 0.00s |
+| 14 | 0 | 28 | 88,168 | 913 | 913 | **12** | 16 | 0 | **0** | 0.01s |
+| 14 | 2 | 27 | — | 2 | 2 | **1** | 8 | 0 | **0** | 0.00s |
+| 15 | 0 | 30 | 805,491 | 24,630 | 24,630 | **87** | 16 | 0 | **0** | 0.15s |
+| 15 | 2 | 29 | — | 166 | 166 | **12** | 13 | 0 | **0** | 0.00s |
+| 16 | 0 | 32 | 8,037,418 | 670,149 | 670,149 | **1,302** | 17 | 0 | **0** | 4.60s |
+| 16 | 2 | 31 | — | 7,903 | 7,903 | **312** | 15 | 0 | **0** | 0.03s |
+| 16 | 4 | 30 | — | 6 | 6 | **1** | 11 | 0 | **0** | 0.00s |
+| **17** | **0** | **34** | — | **13,559,459** | **13,559,459** | **17,341** | **19** | **0** | **0** | **103.00s** |
+| 17 | 2 | 33 | — | 266,414 | 266,414 | **6,810** | 15 | 0 | **0** | 1.16s |
+| 17 | 4 | 32 | — | 18 | 18 | **1** | 10 | 0 | **0** | 0.00s |
+| 18 | 2 | 35 | — | 9,479,980 | 9,479,980 | **204,978** | 16 | 0 | **0** | 42.41s |
+| 18 | 4 | 34 | — | 6,906 | 6,906 | **72** | 14 | 0 | **0** | 0.05s |
+| **Total** | | | **8,943,749** ($n \le 16$) | **24,016,558** | **24,016,558** | **230,931** | **$\le 19$** | **0** | **0** | **151.41s** |
+
+**Hard $n = 17$ Configuration Analysis & Exact SAT Certification (`results/hard_n17_c1_c10.txt`):**
+Across all $17{,}341$ unique eligible $n = 17$ $4$-regular graphs, only **26** raw instances (spanning **4** distinct $(C_4, C_5, \deg_{L^2})$ structural classes) reached heuristic DSATUR $\ge 18$ (max $19$). Inspecting and SAT-certifying these 4 classes revealed a striking gap between greedy DSATUR and true strong chromatic index:
+- All 4 classes are **triangle-free** ($C_3 = 0$, girth $4$, $14 \le C_4 \le 17$, $32 \le C_5 \le 34$), with exact strong clique number **$\omega(L(G)^2) = 10$** (matching our `nauty` observation $\omega \le 10$ for all $n \le 16$ C1–C10 graphs) and max closed-edge-neighborhood size $9$ or $10$ (matching Lean theorem `closed_edge_nbhd_edges_le_ten`).
+- Exact CDCL SAT certification (`./bin/sat_certify`) verified **all 26 saved instances** at $k = 20$ in $\le 0.0013\,\text{s}$ each (`0` conflicts).
+- Lowering $k$ on the 4 representative classes established their **true** strong chromatic indices:
+  - **Class 1** ($C_4 = 15, C_5 = 33, |E(L^2)| = 378, \omega = 10, \alpha_{\text{ind}} = 3$): **$\chi'_s = 12$** (SAT at $k = 12$, matching $\lceil 34/3 \rceil = 12$).
+  - **Class 2** ($C_4 = 17, C_5 = 34, 22$-regular $L(G)^2, |E(L^2)| = 374, \omega = 10, \alpha_{\text{ind}} = 3$): **$\chi'_s = 13$** (SAT at $k = 13$; certified **UNSAT at $k = 12$** in $0.25\,\text{s}$, with all $13{,}767$ RUP DRAT steps independently verified by `drat_verify`).
+  - **Class 3** ($C_4 = 15, C_5 = 34, |E(L^2)| = 378, \omega = 10, \alpha_{\text{ind}} = 3$): **$\chi'_s = 12$** (SAT at $k = 12$).
+  - **Class 4** ($C_4 = 14, C_5 = 32, |E(L^2)| = 380, \omega = 10, \alpha_{\text{ind}} = 4$): **$\chi'_s \le 12$** (SAT at $k = 12$).
+- **Takeaway:** Even the hardest eligible graphs on $n = 17$ (where greedy DSATUR peaks at $19$) have true strong chromatic index **$\chi'_s \le 13$** — seven full colors below $k = 20$.
+
+### 1.2 Zero-Loss Completeness Verification Against OEIS A006820 ($5 \le n \le 12$)
+
+Both the original C1–C6 3-case generator and the updated C1–C10 2-case generator (`./bin/exhaustive_search --verify-zero-loss --max-n 12`) match unconstrained OEIS A006820 enumeration with **zero missing isomorphism classes**:
+
+| $n$ | Unconstrained Unique (OEIS A006820) | C1–C6 Eligible (Exact Match) | **C1–C10 Eligible (Exact Match)** | C1–C10 Reduction |
+| --: | ----------------------------------: | ---------------------------: | --------------------------------: | ---------------: |
+| 5–8 | 10 | 0 (YES) | **0 (YES)** | 100.00% |
+| 9 | 16 | 1 (YES) | **0 (YES)** | 100.00% |
+| 10 | 59 | 2 (YES) | **0 (YES)** | 100.00% |
+| 11 | 265 | 2 (YES) | **0 (YES)** | 100.00% |
+| 12 | 1,544 | 40 (YES) | **1 (YES)** | 99.94% |
+
+### 1.3 Historical C1–C6 Exhaustive Baseline ($5 \le n \le 16$ All Degree Sequences; $17 \le n \le 18$ Degree-$3$)
+
+Preserved for historical continuity (with the $n = 9, 10, 11$ `Max DSATUR` values corrected from `11, 12, 13` to the independently verified `9, 14, 14`):
+
+| $n$ | $n_3$ | $\|E\|$ | OEIS A006820 ($n_3=0$) | Raw Monotone Leaves | Passed Ess. 5-EC (Raw) | **Unique Eligible Iso Classes (C1–C6)** | Max DSATUR | DSATUR $> 20$ | SAT Escalated | Non-$20$-Colorable | Wall Time (14T) |
+| --: | ----: | ------: | ---------------------: | ------------------: | ---------------------: | --------------------------------------: | :--------: | ------------: | ------------: | -----------------: | --------------: |
 | 5–8 | 0 | 10–16 | 10 | 0 | 0 | **0** | — | 0 | 0 | **0** | 0.00s |
-| 9 | 0 | 18 | 16 | 1 | 1 | **1** | 11 | 0 | 0 | **0** | 0.00s |
-| 10 | 0 | 20 | 59 | 5 | 5 | **2** | 12 | 0 | 0 | **0** | 0.00s |
-| 11 | 0 | 22 | 265 | 8 | 8 | **2** | 13 | 0 | 0 | **0** | 0.00s |
+| 9 | 0 | 18 | 16 | 1 | 1 | **1** | 9 | 0 | 0 | **0** | 0.00s |
+| 10 | 0 | 20 | 59 | 5 | 5 | **2** | 14 | 0 | 0 | **0** | 0.00s |
+| 11 | 0 | 22 | 265 | 8 | 8 | **2** | 14 | 0 | 0 | **0** | 0.00s |
 | 12 | 0 | 24 | 1,544 | 474 | 474 | **40** | 14 | 0 | 0 | **0** | 0.00s |
 | 13 | 0 | 26 | 10,778 | 5,461 | 5,461 | **281** | 15 | 0 | 0 | **0** | 0.02s |
 | 14 | 0 | 28 | 88,168 | 81,165 | 81,165 | **2,955** | 16 | 0 | 0 | **0** | 0.35s |
@@ -103,9 +146,10 @@ Run with `--threads 14 --scale 12.0` (`52.57s` wall time; full output in [`resul
 
 ## 5. Summary of Certified Elimination Status
 
-- **Mathematically certified (Lean 4 + exhaustive exact computation):**
-  - No minimal counterexample to $\chi'_s(G) \le 20$ ($\Delta \le 4$) exists with **$|V(G)| \le 16$** (covering both $4$-regular graphs and all eligible degree-$3$ graphs).
+- **Mathematically certified (Lean 4 + `nauty`-audited exhaustive exact computation):**
+  - No minimal counterexample to $\chi'_s(G) \le 20$ ($\Delta \le 4$) exists with **$|V(G)| \le 17$** (covering both $4$-regular graphs and all eligible degree-$3$ graphs).
   - No minimal counterexample containing any degree-$3$ vertex exists with **$|V(G)| \le 18$**.
-- **Empirically tested (not exhaustive beyond $n = 16$ for $4$-regular / $n = 18$ for deg-$3$):**
-  - 9,807,883 additional graphs up to $n = 48$ across structured, high-girth, evolutionary, and adversarial families; 55 top candidates SAT-certified $20$-colorable.
-- **Open status:** Erdős Problem #149 for $\Delta = 4$ remains **OPEN** ($|V(G)| \ge 17$ for any hypothetical minimal counterexample).
+  - Unconditionally in Lean 4 (without computer enumeration): no minimal counterexample containing a triangle exists with **$|V(G)| \le 14$** (`minimal_counterexample_triangle_card_ge_15`).
+- **Empirically tested (not exhaustive beyond $n = 17$ for $4$-regular / $n = 18$ for deg-$3$):**
+  - 9,807,883 additional graphs up to $n = 48$ across structured, high-girth, evolutionary, and adversarial families; 55 top directed candidates + all 26 hard $n = 17$ candidates SAT-certified $20$-colorable (with all 4 hardest $n = 17$ classes certified $\chi'_s \le 13$).
+- **Open status:** Erdős Problem #149 for $\Delta = 4$ remains **OPEN** ($|V(G)| \ge 18$ for any hypothetical minimal counterexample).

@@ -1,6 +1,6 @@
 # Verified Mathematical Statements and Status Classification (`THEOREMS.md`)
 
-This document catalogs **all 45 formally verified top-level theorems** in the Lean 4 package `ErdosProof`, maps them to the full self-contained proofs in [`note/strong_edge_coloring_gluing.pdf`](note/strong_edge_coloring_gluing.pdf) (source: [`note/strong_edge_coloring_gluing.tex`](note/strong_edge_coloring_gluing.tex)), and explicitly distinguishes:
+This document catalogs **all 62 formally verified top-level theorems** in the Lean 4 package `ErdosProof` (originally 45 theorems, expanded by 17 new theorems across `ShortCycleReductions.lean`, `HouseDumbbellC3C4.lean`, and `StructuralBounds.lean`), maps them to the self-contained proofs in [`note/strong_edge_coloring_gluing.tex`](note/strong_edge_coloring_gluing.tex) (companion PDF: [`note/strong_edge_coloring_gluing.pdf`](note/strong_edge_coloring_gluing.pdf)), and explicitly distinguishes:
 
 1. **Established Mathematics** (classical or published results independently formalized here),
 2. **Candidate Original Contributions** (results or sharpenings not located in the accessible strong edge-coloring literature, subject to expert review), and
@@ -58,9 +58,33 @@ Let $G = (V, E, \mathrm{ends})$ be a finite loopless multigraph with maximum deg
 
 ---
 
-## 5. Unresolved Conjectures and Open Problems
+## 5. Unconditional Short-Cycle Interaction Reductions at $\Delta \le 4, k = 20$ (`ShortCycleReductions.lean`, `HouseDumbbellC3C4.lean`)
+
+*Classification:* **Candidate Original Contributions** at $k = 20$ without $4$-regularity or triangle-freeness hypotheses (subject to expert literature review); `deg_three_nbr_in_triangle_20` is an explicit formalization of a direct consequence of `deg_three_extension_20`. Together, these four short-cycle reductions show that in any minimal counterexample to $\chi'_s(G) \le 20$ ($\Delta \le 4$), **every triangle is completely isolated from all other triangles (at distance $\ge 2$) and vertex-disjoint from all $4$-cycles**.
+
+- **Degree-$3$ neighbor triangle exclusion (`deg_three_nbr_in_triangle_20`, `minimal_counterexample_no_tri_at_deg3_neighbor_20`):** No neighbor of a degree-$3$ vertex lies in a triangle at $k = 20$ (the opposite triangle edge is double-counted in $E_{\mathrm{dist2}}$, dropping the conflict count to $\le 17$).
+- **Bowtie reduction (`bowtie_reduction_20`, `minimal_counterexample_no_bowtie_20`):** No two triangles share a vertex (all triangles are pairwise vertex-disjoint; pure 4-tier greedy extension on $G - U$).
+- **House / chorded-$C_5$ reduction (`house_reduction_20`, `minimal_counterexample_no_house_20`):** No triangle shares an edge with a $4$-cycle (pure 6-tier greedy extension on $G - U$). Equivalently, the $6$ outer neighbors of every triangle form an independent set.
+- **Dumbbell reduction (`dumbbell_reduction_20`, `minimal_counterexample_no_dumbbell_20`):** No two triangles are joined by an edge (all triangles lie at distance $\ge 2$; 4-tier greedy on outer edges and bridge plus an elementary 6-color list-selection lemma).
+- **$C_3 + C_4$ vertex-sharing reduction (`c3_c4_vertex_reduction_20`, `minimal_counterexample_no_c3_c4_vertex_20`):** No triangle shares a vertex with a $4$-cycle (4-tier greedy on outer edges plus a 2-case explicit coloring exploiting the exact list inclusion $L(v u_1) \cap L(v u_2) \subseteq L(u_1 u_2)$).
+
+---
+
+## 6. Local Sparsity, Conflict-Degree, and Unconditional Order Bounds (`StructuralBounds.lean`)
+
+*Classification:* **Candidate Original Structural Corollaries** (elementary consequences of Sections 4–5, formally verified in Lean 4).
+
+- **Closed edge-neighborhood sparsity (`closed_edge_nbhd_edges_le_ten`, `minimal_counterexample_closed_edge_nbhd_le_ten`, `closed_tri_edge_nbhd_edges_le_seven`, `minimal_counterexample_closed_tri_edge_nbhd_le_seven`):** In any simple $\Delta \le 4$ graph that is diamond-free, $K_{2,3}$-free, bowtie-free, and house-free (hence in every minimal counterexample at $k = 20$), every edge $e_0 = (u, v)$ satisfies $|E(G[N_G[u] \cup N_G[v]])| \le 10$ (tight on $C_{12}(2,3)$ and eligible $n = 14..17$ graphs), and $|E(G[N_G[u] \cup N_G[v]])| \le 7$ if $e_0$ lies in a triangle (tight).
+- **Triangle-edge conflict degree (`triangle_edge_conflict_deg_le_twenty`):** Every triangle edge in a $\Delta \le 4$ loopless multigraph conflicts with at most $20$ other edges (vs. $24$ for general edges — sharp to within $1$ of the $k = 20$ greedy threshold).
+- **Unconditional triangle minimum-order bound (`minimal_counterexample_triangle_card_ge_15`):** Every minimal counterexample to $\chi'_s(G) \le 20$ ($\Delta \le 4$, **without** assuming $4$-regularity) that contains a triangle satisfies $|V(G)| \ge 15$ (chaining 7 verified reductions: $\delta \ge 3$, degree-3 not in/adjacent to $C_3$, diamond-free, bowtie-free, house-free, and $C_3+C_4$ vertex-disjointness).
+- **Matching strong clique bound (`strong_clique_matching_le_seven`):** Every strong clique $K \subseteq E(G)$ forming a matching ($d_K(v) \le 1$) in a $\Delta \le 4$ graph satisfies $|K| \le 7$.
+
+---
+
+## 7. Unresolved Conjectures and Open Problems
 
 1. **Erdős Problem #149 (Erdős–Nešetřil Conjecture, 1985):** Whether $\chi'_s(G) \le 20$ for all $\Delta(G) \le 4$ (and $\frac{5}{4}\Delta^2$ for even $\Delta \ge 4$) remains **open**.
 2. **Graph-theoretic gluing sharpness $k^*(\Delta, t)$:** The least $k$ such that $\chi'_s(G/S^c) \le k$ and $\chi'_s(G/S) \le k$ imply $\chi'_s(G) \le k$ (allowing recoloring) remains **open** for $\Delta \ge 4, t \ge 2$ (in particular whether $k^*(4, 4) \le 18$).
 3. **Pure simple-graph essential $(\Delta+1)$-edge-connectivity for $\Delta \ge 5$:** Eliminating parallel edges introduced by cut-contraction at the Erdős–Nešetřil threshold when $\Delta \ge 5$ remains **open** because greedy parallel-edge deletion requires $k \ge 2\Delta^2 - 4\Delta + 2 > \Delta^2 + \Delta - 1$.
-4. **Degree-$3$ and short-cycle ($C_3, C_4, C_5$) freezing at $\Delta = 4, k = 20$:** Resolving local freezing obstructions (witnessed in `proof/check_obstructions_and_k23.py`) requires non-local recoloring or discharging arguments beyond local SDR and cut-gluing.
+4. **Isolated degree-$3$ vertices, isolated triangles, and $C_4/C_5$ freezing at $\Delta = 4, k = 20$:** Although triangles are now proved completely isolated from one another and vertex-disjoint from all $4$-cycles, eliminating isolated degree-$3$ vertices, isolated triangles, and general $4$-/$5$-cycles at $k = 20$ still encounters local freezing obstructions and requires non-local recoloring or new global methods beyond local SDR and cut-gluing.
+5. **Universal strong clique bound $\omega(L(G)^2) \le 10$ on the constrained manifold:** Exhaustive verification across all $8{,}943{,}749$ connected $4$-regular graphs ($n \le 16$), all $17{,}341$ eligible $n = 17$ graphs, and non-regular hill-climbing supports $\omega(L(G)^2) \le 10$ for diamond/$K_{2,3}$/bowtie/house-free $\Delta \le 4$ graphs (which by the fractional Reed bound would yield $\chi'_{sf}(G) \le 17.5$); while $|E(G[N_G[u] \cup N_G[v]])| \le 10$ is formally proved, a complete universal proof for strong cliques with outer edges remains open.

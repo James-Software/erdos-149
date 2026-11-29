@@ -2,7 +2,7 @@
 
 [![Formal & Computational Verification CI](https://github.com/James-Software/erdos-149/actions/workflows/lean_ci.yml/badge.svg)](https://github.com/James-Software/erdos-149/actions/workflows/lean_ci.yml)
 
-This repository contains an **unreviewed** mathematical research note, a complete **Lean 4 + Mathlib** formal verification (`45` top-level theorems, zero `sorry`, standard axioms only), independent audit documentation, and reproducible computational experiments investigating **Erdős Problem #149** (the Erdős–Nešetřil Conjecture for strong edge-coloring, particularly at $\Delta(G) \le 4$).
+This repository contains an **unreviewed** mathematical research note, a complete **Lean 4 + Mathlib** formal verification (**`62`** top-level theorems across **8** modules, 14,683 lines, zero `sorry`, standard axioms only), independent audit documentation, and reproducible computational experiments (cross-checked against `nauty`) investigating **Erdős Problem #149** (the Erdős–Nešetřil Conjecture for strong edge-coloring, particularly at $\Delta(G) \le 4$).
 
 > **Important Status Notice**
 > - **Erdős Problem #149 remains OPEN.** This repository does **not** claim to prove $\chi'_s(G) \le 20$ for graphs with $\Delta(G) \le 4$.
@@ -34,7 +34,16 @@ All results below are formally proved in Lean 4 (`ErdosProof/`) and presented wi
    - $k \ge 17$: $\delta(G) \ge 3$ (`minimal_counterexample_min_deg_three`).
    - $k \ge 18$: $G$ is simple (`minimal_counterexample_simple_18`).
    - $k \ge 19$: No $K_4^-$ (diamond) or $K_4$ (`diamond_reduction_19`, `k4_reduction_19`, `minimal_counterexample_no_diamond_19`, `minimal_counterexample_no_k4_19`).
-   - $k = 20$: No adjacent or distance-$2$ degree-$3$ vertices; no degree-$3$ vertex in $C_3$ or $C_4$; no induced $K_{3,3}$, $K_{2,4}$, or $K_{2,3}$ (`k33_reduction_20`, `k24_reduction_20`, `k23_case1_reduction_20`, `k23_case2_reduction_20`, `minimal_counterexample_no_k23_20`).
+   - $k = 20$ (dense subgraphs & deg-$3$): No adjacent or distance-$2$ degree-$3$ vertices; no degree-$3$ vertex in $C_3$ or $C_4$ or adjacent to a triangle (`minimal_counterexample_no_tri_at_deg3_neighbor_20`); no induced $K_{3,3}$, $K_{2,4}$, or $K_{2,3}$ (`k33_reduction_20`, `k24_reduction_20`, `k23_case1_reduction_20`, `k23_case2_reduction_20`, `minimal_counterexample_no_k23_20`).
+   - $k = 20$ (short-cycle isolation around triangles — `ShortCycleReductions.lean`, `HouseDumbbellC3C4.lean`): No **bowtie** (`minimal_counterexample_no_bowtie_20`), no **house** (`minimal_counterexample_no_house_20`), no **dumbbell** (`minimal_counterexample_no_dumbbell_20`), and no **$C_3$–$C_4$ shared vertex** (`minimal_counterexample_no_c3_c4_vertex_20`).
+6. **Local $L(G)^2$ Structural Bounds & Triangle Order Bound (`StructuralBounds.lean`):**
+   - Any minimal counterexample at $k = 20$ containing a triangle satisfies **$|V(G)| \ge 15$** unconditionally (`minimal_counterexample_triangle_card_ge_15`).
+   - Closed edge-neighborhood bounds: $|E(G[N_G[u] \cup N_G[v]])| \le 7$ on every triangle edge (`minimal_counterexample_closed_tri_edge_nbhd_le_seven`, tight) and $\le 10$ on every edge (`minimal_counterexample_closed_edge_nbhd_le_ten`, tight).
+   - Conflict-degree bound: every triangle edge has $\deg_{L(G)^2}(e) \le 20$ (`triangle_edge_conflict_deg_le_twenty`).
+   - Matching strong clique bound: any matching strong clique $K$ satisfies $|K| \le 7$ (`strong_clique_matching_le_seven`).
+7. **Independently Audited Exhaustive Frontier (`counterexample-search/`):**
+   - Cross-checked 100% of all $8{,}943{,}749$ connected $4$-regular graphs ($5 \le n \le 16$) against Brendan McKay's `nauty`.
+   - Under the Lean-verified C1–C10 constraints, exhaustive exact verification eliminates all minimal counterexamples with **$|V(G)| \le 17$** (all degree sequences) and all degree-$3$ minimal counterexamples with **$|V(G)| \le 18$** (raising the certified lower bound to **$|V(G)| \ge 18$**; see [`counterexample-search/RESULTS.md`](counterexample-search/RESULTS.md)).
 
 ---
 
@@ -58,9 +67,13 @@ All results below are formally proved in Lean 4 (`ErdosProof/`) and presented wi
 │   │   ├── StructuralReductions.lean
 │   │   ├── ImprovedGluing.lean
 │   │   ├── DenseSubgraphs.lean
-│   │   └── K24K23.lean
+│   │   ├── K24K23.lean
+│   │   ├── ShortCycleReductions.lean
+│   │   ├── HouseDumbbellC3C4.lean
+│   │   └── StructuralBounds.lean
 │   └── scripts/
-│       └── audit_axioms.lean  # Runs #print axioms on all 45 top-level theorems
+│       └── audit_axioms.lean  # Runs #print axioms on all 62 top-level theorems
+├── counterexample-search/     # Constrained C++20 exhaustive (n <= 17 / deg-3 n <= 18) & SAT/DRAT suite
 ├── proof/                     # Constructive Python verification & obstruction checks
 ├── search/                    # C++20 exhaustive (n <= 11) & heuristic search tools
 ├── AUDIT.md                   # Independent verification & axiom audit report
@@ -81,11 +94,11 @@ Install [`elan`](https://github.com/leanprover/elan) (the Lean toolchain manager
 ```bash
 cd ErdosProof
 lake exe cache get                        # Download prebuilt Mathlib cache (optional, faster)
-lake build                                # Build all 5 modules (0 errors, 0 sorry)
-lake env lean scripts/audit_axioms.lean   # Verify #print axioms on all 45 theorems
+lake build                                # Build all 8 modules (0 errors, 0 sorry)
+lake env lean scripts/audit_axioms.lean   # Verify #print axioms on all 62 theorems
 ```
 
-All 45 top-level theorems depend exclusively on `[propext, Classical.choice, Quot.sound]`.
+All 62 top-level theorems depend exclusively on `[propext, Classical.choice, Quot.sound]`.
 
 ### 2. Compiling the Research Note (LaTeX)
 With `tectonic` (recommended) or standard `pdflatex` + `bibtex`:
@@ -119,5 +132,5 @@ c++ -O3 -std=c++20 -o /tmp/exhaustive_n11 search/exhaustive_n11.cpp
 ## Established Results vs. Open Problems
 
 - **Established classical foundations:** Erdős–Nešetřil Conjecture (1985); Andersen (1992) & Horák–Qing–Trotter (1993) for $\Delta = 3$; Cranston (2006) ($\chi'_s \le 22$) and Huang–Santana–Yu (2018) ($\chi'_s \le 21$) for $\Delta = 4$; Hall (1935) / Frobenius (1917) / König (1931) matching theory.
-- **Candidate original contributions in this repo (unreviewed):** General strong edge-coloring cut-gluing bound $k \ge \Delta t + \Delta - 1$; exact extremal refinement $k \ge \Delta t + \Delta - 2$ (including simplicity necessity and $\Delta = 3, k = 10$ / $\Delta = 4, k = 18$ specializations); pure simple-graph essential $5$-edge-connectivity at $k \ge 19$; formalized methodological sharpness construction $G_{\Delta,t}$; Lean 4 formalization of all 45 theorems including unconditional $K_4^-, K_4$ ($k \ge 19$) and $K_{3,3}, K_{2,4}, K_{2,3}$ ($k = 20$) reductions.
-- **Unresolved problems:** Erdős Problem #149 for all $\Delta \ge 4$ (in particular $\chi'_s \le 20$ for $\Delta = 4$, blocked locally by degree-$3$ and short-cycle freezing obstructions); graph-theoretic sharpness $k^*(\Delta, t)$ of cut-gluing when recoloring is permitted; pure simple-graph cut-gluing for $\Delta \ge 5$ below $2\Delta^2 - 4\Delta + 2$.
+- **Candidate original contributions in this repo (unreviewed):** General strong edge-coloring cut-gluing bound $k \ge \Delta t + \Delta - 1$; exact extremal refinement $k \ge \Delta t + \Delta - 2$ (including simplicity necessity and $\Delta = 3, k = 10$ / $\Delta = 4, k = 18$ specializations); pure simple-graph essential $5$-edge-connectivity at $k \ge 19$; formalized methodological sharpness construction $G_{\Delta,t}$; Lean 4 formalization of all 62 theorems including unconditional $K_4^-, K_4$ ($k \ge 19$), $K_{3,3}, K_{2,4}, K_{2,3}$ ($k = 20$), bowtie/house/dumbbell/$C_3$–$C_4$-vertex ($k = 20$), triangle order bound ($|V(G)| \ge 15$), and local $L(G)^2$ sparsity bounds; plus the `nauty`-audited certified lower bound $|V(G)| \ge 18$.
+- **Unresolved problems:** Erdős Problem #149 for all $\Delta \ge 4$ (in particular $\chi'_s \le 20$ for $\Delta = 4$, blocked locally by isolated degree-$3$ and isolated short-cycle freezing obstructions); the conjectured $\omega(L(G)^2) \le 10$ bound for C1–C10 graphs; graph-theoretic sharpness $k^*(\Delta, t)$ of cut-gluing when recoloring is permitted; pure simple-graph cut-gluing for $\Delta \ge 5$ below $2\Delta^2 - 4\Delta + 2$.

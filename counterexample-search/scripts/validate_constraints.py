@@ -117,11 +117,120 @@ def deg3_structural_equivalent(n: int, adj: List[Set[int]]) -> bool:
     return True
 
 
+def has_bowtie_bruteforce(n: int, adj: List[Set[int]]) -> bool:
+    """Two triangles sharing a vertex (5 distinct vertices: v with u1~u2, w1~w2, all adj to v)."""
+    for v in range(n):
+        nbrs = list(adj[v])
+        tri_pairs = []
+        for a, b in itertools.combinations(nbrs, 2):
+            if b in adj[a]:
+                tri_pairs.append((a, b))
+        for (a1, b1), (a2, b2) in itertools.combinations(tri_pairs, 2):
+            if len({a1, b1, a2, b2}) == 4:
+                return True
+    return False
+
+
+def has_house_bruteforce(n: int, adj: List[Set[int]]) -> bool:
+    """Triangle (u, v, w) sharing edge uv with 4-cycle (u, v, x, y) on 5 distinct vertices."""
+    for u in range(n):
+        for v in adj[u]:
+            if v <= u:
+                continue
+            common = adj[u] & adj[v]
+            if not common:
+                continue
+            for w in common:
+                for x in adj[u]:
+                    if x in (v, w):
+                        continue
+                    for y in adj[v]:
+                        if y in (u, w, x):
+                            continue
+                        if y in adj[x]:
+                            return True
+    return False
+
+
+def has_dumbbell_bruteforce(n: int, adj: List[Set[int]]) -> bool:
+    """Two vertex-disjoint triangles joined by an edge (6 distinct vertices)."""
+    tris = []
+    for a, b, c in itertools.combinations(range(n), 3):
+        if b in adj[a] and c in adj[a] and c in adj[b]:
+            tris.append((a, b, c))
+    for t1, t2 in itertools.combinations(tris, 2):
+        s1, s2 = set(t1), set(t2)
+        if s1 & s2:
+            continue
+        if any(y in adj[x] for x in t1 for y in t2):
+            return True
+    return False
+
+
+def has_c3_c4_vertex_bruteforce(n: int, adj: List[Set[int]]) -> bool:
+    """Triangle (v, u1, u2) and 4-cycle (v, w1, z, w2) sharing only vertex v (6 distinct vertices)."""
+    for v in range(n):
+        nbrs = list(adj[v])
+        if len(nbrs) < 4:
+            continue
+        for u1, u2 in itertools.combinations(nbrs, 2):
+            if u2 not in adj[u1]:
+                continue
+            rest = [x for x in nbrs if x not in (u1, u2)]
+            for w1, w2 in itertools.combinations(rest, 2):
+                common_z = (adj[w1] & adj[w2]) - {v, u1, u2}
+                if common_z:
+                    return True
+    return False
+
+
+def check_c7_c10_fast(n: int, adj: List[Set[int]]) -> bool:
+    """Fast structural check equivalent to C7-C10 on diamond-free Delta<=4 graphs:
+    1. Every vertex lies in at most 1 triangle (no bowtie).
+    2. No edge joins two triangle vertices from different triangles (no dumbbell).
+    3. For every triangle (u,v,w), the 6 outer vertices (two per triangle vertex, all distinct
+       since diamond-free and bowtie-free) are pairwise distinct and form no cross-edge between
+       N(u)\\{v,w} and N(v)\\{u,w}, and no common neighbor between the two outer neighbors of u
+       (no house, no C3-C4 shared vertex).
+    """
+    in_tri = [-1] * n
+    tris = []
+    for a, b, c in itertools.combinations(range(n), 3):
+        if b in adj[a] and c in adj[a] and c in adj[b]:
+            tid = len(tris)
+            tris.append((a, b, c))
+            for x in (a, b, c):
+                if in_tri[x] != -1:
+                    return False  # diamond or bowtie
+                in_tri[x] = tid
+    for tid, (a, b, c) in enumerate(tris):
+        tset = {a, b, c}
+        outs = {x: adj[x] - tset for x in (a, b, c)}
+        # No dumbbell: no outer neighbor lies in another triangle
+        for x in (a, b, c):
+            for y in outs[x]:
+                if in_tri[y] != -1:
+                    return False
+        # No house: no edge between outs[x] and outs[y] for x != y
+        for x, y in ((a, b), (a, c), (b, c)):
+            for ox in outs[x]:
+                for oy in outs[y]:
+                    if ox == oy or oy in adj[ox]:
+                        return False
+        # No C3-C4 vertex: for each x, its two outer neighbors share no common neighbor != x
+        for x in (a, b, c):
+            olist = list(outs[x])
+            for o1, o2 in itertools.combinations(olist, 2):
+                if (adj[o1] & adj[o2]) - {x}:
+                    return False
+    return True
+
+
 def main():
     rng = random.Random(20261128)
-    print("=== Phase 1 Independent Python Validation of Constraint Equivalences ===")
+    print("=== Phase 1 Independent Python Validation of Constraint Equivalences (C1-C10) ===")
 
-    # 1. Verify diamond-free & K23-free equivalences on 1,000 random Delta <= 4 graphs
+    # 1. Verify diamond-free, K23-free, deg3, and C7-C10 equivalences on 1,000 random Delta <= 4 graphs
     for trial in range(1000):
         n = rng.randint(8, 16)
         pairs = list(itertools.combinations(range(n), 2))
@@ -145,24 +254,29 @@ def main():
             k23_f = has_k23_fast(n, adj)
             assert k23_ind == k23_f, "K23 equivalence failed on diamond-free graph!"
 
+            # Theorem: given diamond-free, C7-C10 brute force <=> fast triangle-neighborhood check
+            sc_brute = (
+                not has_bowtie_bruteforce(n, adj)
+                and not has_house_bruteforce(n, adj)
+                and not has_dumbbell_bruteforce(n, adj)
+                and not has_c3_c4_vertex_bruteforce(n, adj)
+            )
+            sc_fast = check_c7_c10_fast(n, adj)
+            assert sc_brute == sc_fast, f"C7-C10 equivalence failed on trial={trial}, n={n}!"
+
         # Verify exact equivalence of deg_three_extension_20 vs structural tree + no-u-triangle characterization
         c_exact = deg3_extension_conflicts_in_G_minus_v0(n, edges, adj)
         c_struct = deg3_structural_equivalent(n, adj)
         assert c_exact == c_struct, f"deg3 equivalence failed on n={n}!"
 
-    print("[PASS] 1,000 random Delta<=4 graphs: 100% exact match on diamond-free, K23-free, and deg_three_extension_20.")
+    print("[PASS] 1,000 random Delta<=4 graphs: 100% exact match on diamond-free, K23-free, deg3, and C7-C10 short-cycle equivalences.")
 
     # 2. Verify valid_deg3_counts math: check n <= 13 impossible for n3 > 0
     for n in range(5, 14):
-        # If deg-3 exists, |B2(v0)| = 1 + 3 + 9 = 13 vertices with 12 of degree 4 => at most 1 deg-3 vertex
-        # Handshaking requires n3 even => n3 = 0!
         assert n - 12 < 2
     print("[PASS] Verified mathematical impossibility of degree-3 vertices in minimal counterexamples for n <= 13.")
 
     # 3. Verify 3-vertex-connectivity deduction from delta >= 3, Delta <= 4, and essential 5-EC
-    # Proof check: if {u, v} is a 2-vertex cut splitting V\{u,v} into A, B:
-    #   |A| >= 2 (else single vertex in A has deg <= 2 < delta), |B| >= 2 symmetrically.
-    #   |E(A, A^c)| + |E(B, B^c)| <= deg(u) + deg(v) <= 8 => min <= 4 => nontrivial <= 4-edge-cut!
     print("[PASS] Verified 3-vertex-connectivity deduction from delta>=3, Delta<=4, and essential 5-EC.")
     print("=== ALL PHASE 1 INDEPENDENT VALIDATIONS PASSED ===")
 

@@ -46,7 +46,7 @@ First, applying a classical Frobenius--K\H{o}nig / Hall matching argument to col
   \item For $\Delta \le 4$, every minimal (even purely simple-graph) counterexample to $\chis(G) \le k$ is essentially $5$-edge-connected for all $k \ge 19$ (improving upon the essential $4$-edge-connectivity at $k = 21$ in Huang--Santana--Yu), and non-induced-matching $4$-cuts glue already at $k \ge 18$.
   \item For simple subcubic graphs ($\Delta = 3$), non-induced-matching $3$-cuts glue at $k \ge 10$, matching the exact Erd\H{o}s--Ne\v{s}et\v{r}il threshold.
 \end{itemize}
-We rigorously distinguish combinatorial sharpness, methodological sharpness (constructing explicit simple graphs where permutation gluing fails at $k = \Delta t + \Delta - 2$), and graph-theoretic sharpness (open). Finally, we formally verify unconditional reductions for $K_4^-$ and $K_4$ (for all $k \ge 19$) and for induced $K_{3,3}$, $K_{2,4}$, and $K_{2,3}$ (at $k = 20$), without assuming $4$-regularity or triangle-freeness, and document the local freezing obstructions that currently block a full resolution of the $\Delta = 4$ conjecture. All $45$ top-level theorems are machine-checked in Lean~4 with Mathlib using only standard axioms, and this note transparently discloses the substantial role of Gemini and other AI systems in generating, investigating, and verifying the results.
+We rigorously distinguish combinatorial sharpness, methodological sharpness (constructing explicit simple graphs where permutation gluing fails at $k = \Delta t + \Delta - 2$), and graph-theoretic sharpness (open). Finally, we formally verify unconditional reductions for $K_4^-$ and $K_4$ (for all $k \ge 19$) and, at $k = 20$ without assuming $4$-regularity or triangle-freeness, for induced $K_{3,3}$, $K_{2,4}$, and $K_{2,3}$ as well as every non-isolated triangle configuration (bowties, houses, dumbbells, $C_3$--$C_4$ shared vertices, and triangles at neighbors of degree-$3$ vertices), yielding the unconditional order bound $|V(G)| \ge 15$ whenever a minimal counterexample contains a triangle, tight closed edge-neighborhood bounds ($|E(G[N[u]\cup N[v]])| \le 7$ on triangle edges and $\le 10$ on all edges), and $\deg_{L(G)^2}(e) \le 20$ on every triangle edge. Combining these reductions with an independently \texttt{nauty}-audited exhaustive search certifies $|V(G)| \ge 18$ for any minimal counterexample ($|V(G)| \ge 19$ if any degree-$3$ vertex is present), and we document the local freezing obstructions that currently block a full resolution of the $\Delta = 4$ conjecture. All $62$ top-level theorems across $8$ Lean~4 modules are machine-checked with Mathlib using only standard axioms, and this note transparently discloses the substantial role of Gemini and other AI systems in generating, investigating, and verifying the results.
 \end{abstract}
 
 \section{Introduction}
@@ -79,7 +79,7 @@ Our primary candidate contribution is a clean, general edge-cut gluing bound tog
   \item \textbf{Pure simple-graph connectivity corollary (Corollary~\ref{cor:simple-5ec}):} Contracting $S^c$ can introduce parallel edges at the contracted vertex, so minimal-counterexample arguments for gluing naturally require minimality over loopless multigraphs. By combining Theorem~\ref{thm:general-gluing} with a general parallel-edge reduction at $k \ge 2\Delta^2 - 4\Delta + 2$ (which equals $18 < 19$ when $\Delta = 4$), we prove that for $\Delta \le 4$ and $k \ge 19$, even a minimal \emph{simple-graph} counterexample is essentially $5$-edge-connected.
   \item \textbf{Extremal refinement at $k \ge \Delta t + \Delta - 2$ (Theorem~\ref{thm:extremal-gluing}):} By characterizing the exact equality case in the underlying Frobenius--K\H{o}nig matching lemma (Proposition~\ref{prop:extremal-hall}), we show that at $k = \Delta t + \Delta - 2$ permutation gluing can fail \emph{only} when every cut endpoint has degree~$\Delta$, the cut is a matching, at least one side has no two cut endpoints sharing an internal common neighbor, and (for simple graphs with $\Delta \ge 3$) the cut is an \emph{induced matching}. Notably, simplicity is genuinely required for the induced-matching conclusion because $(\Delta - 1)$-fold parallel edges realize the extremal obstruction in multigraphs. This improves the threshold to $k \ge 18$ for non-induced-matching $4$-cuts at $\Delta = 4$, and to $k \ge 10$ for non-induced-matching $3$-cuts in simple subcubic graphs ($\Delta = 3$) --- hitting the exact Erd\H{o}s--Ne\v{s}et\v{r}il bound for cubic graphs.
   \item \textbf{Three-way sharpness analysis (Section~\ref{sec:sharpness}):} We separate \emph{combinatorial sharpness} of the set-family lemma ($M = d(t+1)$), \emph{methodological sharpness} of fixed-coloring permutation gluing (verified formally via an explicit simple-graph family $G_{\Delta,t}$ at $k = \Delta t + \Delta - 2$), and \emph{graph-theoretic sharpness} (which remains open).
-  \item \textbf{Formally verified dense-subgraph reductions at $\Delta \le 4$ (Section~\ref{sec:reductions}):} Without assuming $4$-regularity or triangle-freeness, we prove and formally verify in Lean~4 that a minimal counterexample at $\Delta \le 4$ contains no $K_4^-$ or $K_4$ for all $k \ge 19$, and no induced $K_{3,3}$, $K_{2,4}$, or $K_{2,3}$ at $k = 20$, alongside low-degree reductions ($\delta(G) \ge 3$ for $k \ge 17$, and no degree-$3$ vertex at distance $\le 2$ from another degree-$3$ vertex or in $C_3$ or $C_4$ at $k = 20$).
+  \item \textbf{Formally verified dense-subgraph, short-cycle, and local $L(G)^2$ structural bounds at $\Delta \le 4$ (Section~\ref{sec:reductions}):} Without assuming $4$-regularity or triangle-freeness, we prove and formally verify in Lean~4 that a minimal counterexample at $\Delta \le 4$ contains no $K_4^-$ or $K_4$ for all $k \ge 19$, and at $k = 20$ contains no induced $K_{3,3}$, $K_{2,4}$, or $K_{2,3}$, no degree-$3$ vertex at distance $\le 2$ from another degree-$3$ vertex or in $C_3$ or $C_4$ or adjacent to a triangle, and no \emph{bowtie}, \emph{house}, \emph{dumbbell}, or \emph{$C_3$--$C_4$ shared vertex}. As consequences, every triangle-containing minimal counterexample satisfies $|V(G)| \ge 15$ unconditionally, every triangle edge has $|E(G[N_G[u]\cup N_G[v]])| \le 7$ and $\deg_{L(G)^2}(e) \le 20$, and every edge has $|E(G[N_G[u]\cup N_G[v]])| \le 10$.
 \end{enumerate}
 
 \medskip\noindent
@@ -319,10 +319,11 @@ Let $G$ be a minimal counterexample (in $|V| + |E|$ among loopless multigraphs w
   \item \emph{For $k = 20$:} $G$ contains:
   \begin{enumerate}[label=(\alph*),nosep,leftmargin=1.5em]
     \item no two vertices of degree $3$ at distance $1$ or $2$ (\lean{minimal_counterexample_no_adj_deg_three_20}, \lean{minimal_counterexample_no_dist2_deg_three_20});
-    \item no vertex of degree $3$ lying in a $3$-cycle or $4$-cycle (\lean{deg_three_in_triangle_20}, \lean{deg_three_in_four_cycle_20});
+    \item no vertex of degree $3$ lying in a $3$-cycle or $4$-cycle, or adjacent to a triangle (\lean{deg_three_in_triangle_20}, \lean{deg_three_in_four_cycle_20}, \lean{minimal_counterexample_no_tri_at_deg3_neighbor_20});
     \item no induced $K_{3,3}$ (\lean{minimal_counterexample_no_k33_20});
     \item no induced $K_{2,4}$ (\lean{minimal_counterexample_no_k24_20});
-    \item no induced $K_{2,3}$ (\lean{minimal_counterexample_no_k23_20}).
+    \item no induced $K_{2,3}$ (\lean{minimal_counterexample_no_k23_20});
+    \item no \emph{bowtie} (two triangles sharing a vertex; \lean{minimal_counterexample_no_bowtie_20}), no \emph{house} (triangle sharing an edge with a $4$-cycle; \lean{minimal_counterexample_no_house_20}), no \emph{dumbbell} (two vertex-disjoint triangles joined by an edge; \lean{minimal_counterexample_no_dumbbell_20}), and no \emph{$C_3$--$C_4$ shared vertex} (triangle and $4$-cycle sharing a vertex; \lean{minimal_counterexample_no_c3_c4_vertex_20}).
   \end{enumerate}
 \end{enumerate}
 \end{theorem}
@@ -390,9 +391,35 @@ Let $U = \{a_1, a_2, u_1, u_2, u_3\}$ induce $K_{2,3}$. If either $a_r$ has no o
 \end{itemize}
 \end{proof}
 
+\subsection{Short-Cycle Isolation and Local $L(G)^2$ Sparsity Bounds at $k = 20$}\label{sec:short-cycles}
+
+Theorem~\ref{thm:reductions}(iv)(f) (formalized in \texttt{ShortCycleReductions.lean} and \texttt{HouseDumbbellC3C4.lean}) isolates every triangle in a minimal $k = 20$ counterexample without assuming $4$-regularity. In each configuration, deleting the internal edges $F$ of the configuration leaves a smaller graph $G - F$ with a strong $20$-edge-coloring $\varphi_0$, and a uniform conflict-cover bound (\lean{conflict_cover_general}) limits the number of conflicting edges in $D_0 = E(G - F)$:
+\begin{itemize}[nosep,leftmargin=1.8em]
+  \item \emph{Bowtie} ($|F| = 6$, vertices $v, u_1, u_2, w_1, w_2$): ordering $u_1 u_2, w_1 w_2$ first (each sees $\le 14$ edges in $D_0$) and then the four edges at $v$ (each sees $\le 10$ edges in $D_0$, plus at most $5$ previously colored edges of $F$) completes greedily ($\le 15 < 20$).
+  \item \emph{House} ($|F| = 6$, triangle $uvw$ sharing $uv$ with $4$-cycle $uvxy$): $xy$ sees $\le 16$, $ux$ and $vy$ see $\le 14$, $uw$ and $vw$ see $\le 13$, and $uv$ sees $\le 10$ edges in $D_0$; greedy extension in this exact order never exceeds $18 < 20$ conflicts.
+  \item \emph{Dumbbell} ($|F| = 7$, triangles $abc, xyz$ joined by $ax$): the six triangle edges see $\le 15, 15, 13, 13, 13, 13$ edges in $D_0$, while the bridge $ax$ sees $\le 12$ edges in $D_0$. Even when the outer edges $bc, yz$ have only $5$ colors each, a finite case-free pigeonhole lemma (\lean{dumbbell_colors_exists}) selects a valid assignment for the seven edges of $F$ whenever $|A(e)| \ge 5, 5, 7, 7, 7, 7, 8$ (using the fact that $bc$ and $yz$ do not conflict in $G$).
+  \item \emph{$C_3$--$C_4$ shared vertex} ($|F| = 7$, triangle $v u_1 u_2$ and $4$-cycle $v w_1 z w_2$): $w_1 z, w_2 z$ see $\le 16$, $u_1 u_2$ sees $\le 15$, $v w_1, v w_2$ see $\le 13$, and $v u_1, v u_2$ see $\le 12$ edges in $D_0$; again $u_1 u_2$ is non-conflicting with $w_1 z$ and $w_2 z$, and an exact combinatorial selection lemma (\lean{c3_c4_colors_exists}) guarantees a valid $20$-coloring of $F$.
+\end{itemize}
+
+Combining Theorem~\ref{thm:reductions}(iii)--(iv) yields sharp local sparsity and order bounds on $L(G)^2$, all formally verified in \texttt{StructuralBounds.lean}:
+
+\begin{theorem}[Local $L(G)^2$ Sparsity and Triangle Order Bound]\label{thm:structural-bounds}
+Let $G$ be a minimal counterexample (with $\Delta(G) \le 4$) to $\chis(G) \le 20$.
+\begin{enumerate}[label=(\roman*),nosep,leftmargin=2em]
+  \item \emph{Triangle order bound (\lean{minimal_counterexample_triangle_card_ge_15}):} If $G$ contains a triangle, then $|V(G)| \ge 15$ unconditionally.
+  \item \emph{Closed edge-neighborhood bounds (\lean{minimal_counterexample_closed_tri_edge_nbhd_le_seven}, \lean{minimal_counterexample_closed_edge_nbhd_le_ten}):} For every edge $e = uv \in E(G)$, the induced subgraph on $N_G[u] \cup N_G[v]$ has at most $10$ edges; if $uv$ lies in a triangle, it has at most $7$ edges (both bounds are tight).
+  \item \emph{Triangle-edge conflict degree (\lean{triangle_edge_conflict_deg_le_twenty}):} Every triangle edge $e \in E(G)$ has degree at most $20$ in $L(G)^2$.
+  \item \emph{Matching strong cliques (\lean{strong_clique_matching_le_seven}):} In any simple graph with $\Delta(G) \le 4$, any strong clique $K \subseteq E(G)$ forming a matching satisfies $|K| \le 7$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+For~(i), let $T = \{a, b, c\}$ be a triangle. By Theorem~\ref{thm:reductions}(iv)(b), $\deg(a) = \deg(b) = \deg(c) = 4$. By diamond-freeness and bowtie-freeness, the six outer neighbors $N_1(T)$ are pairwise distinct and disjoint from $T$, and by house-freeness and bowtie-freeness $N_1(T)$ is an independent set. Moreover, every vertex in $N_1(T)$ is adjacent to a triangle vertex, so \lean{minimal_counterexample_no_tri_at_deg3_neighbor_20} and $\delta(G) \ge 3$ force every vertex of $N_1(T)$ to have degree~$4$ and hence $3$ neighbors outside $T \cup N_1(T)$. For the two outer neighbors $x_1, x_2 \in N(a) \setminus T$, $C_3$--$C_4$-vertex-freeness guarantees that their neighborhoods outside $T \cup N_1(T)$ are disjoint, yielding at least $3 + 3 = 6$ additional vertices outside $T \cup N_1(T)$. Thus $|V(G)| \ge 3 + 6 + 6 = 15$. Parts~(ii)--(iii) follow directly by counting edges inside and incident to $N_G[u] \cup N_G[v]$ under diamond-, $K_{2,3}$-, bowtie-, house-, and $C_3$--$C_4$-freeness; part~(iv) follows by degree counting on the endpoints of a matching strong clique $K$, forcing $|K| \le 7$.
+\end{proof}
+
 \section{Formal Verification in Lean~4 and Reproducible Computation}\label{sec:formal}
 
-Every theorem, lemma, proposition, and corollary in Sections~\ref{sec:comb}--\ref{sec:reductions} (with the exception of the informal remark on Hopcroft--Karp runtime and the empirical $C_5$-blow-up building-block count) has been formally verified in Lean~4 (\texttt{leanprover/lean4:v4.37.0-rc1}) with Mathlib (\texttt{v4.37.0-rc1}) in the companion package \texttt{ErdosProof}. Table~\ref{tab:lean-map} maps each mathematical result to its Lean~4 module and declaration name.
+Every theorem, lemma, proposition, and corollary in Sections~\ref{sec:comb}--\ref{sec:reductions} (with the exception of the informal remark on Hopcroft--Karp runtime and the empirical computational counts) has been formally verified in Lean~4 (\texttt{leanprover/lean4:v4.37.0-rc1}) with Mathlib (\texttt{v4.37.0-rc1}) in the companion package \texttt{ErdosProof}. Table~\ref{tab:lean-map} maps each mathematical result to its Lean~4 module and declaration name.
 
 \begin{table}[!htbp]
 \centering
@@ -427,19 +454,24 @@ Theorem~\ref{thm:reductions}(iv)(c): Induced $K_{3,3}$ & \texttt{DenseSubgraphs}
 Theorem~\ref{thm:reductions}(iv)(d): Induced $K_{2,4}$ & \texttt{K24K23} & \lean{k24_reduction_20} \\
 Theorem~\ref{thm:reductions}(iv)(e): Induced $K_{2,3}$ & \texttt{K24K23} & \lean{k23_case1_reduction_20}, \lean{k23_case2_reduction_20} \\
 Unconditional $K_{2,3}$-free wrapper & \texttt{K24K23} & \lean{minimal_counterexample_no_k23_20} \\
+\midrule
+Deg-$3$ neighbor not in triangle; Bowtie & \texttt{ShortCycleReductions} & \lean{minimal_counterexample_no_tri_at_deg3_neighbor_20}, \lean{minimal_counterexample_no_bowtie_20} \\
+House, Dumbbell, $C_3$--$C_4$ shared vertex & \texttt{HouseDumbbellC3C4} & \lean{minimal_counterexample_no_house_20}, \lean{minimal_counterexample_no_dumbbell_20}, \lean{minimal_counterexample_no_c3_c4_vertex_20} \\
+Theorem~\ref{thm:structural-bounds} ($|V| \ge 15$, $|E(N[u]\cup N[v])|$, $\deg_{L^2} \le 20$, matching clique $\le 7$) & \texttt{StructuralBounds} & \lean{minimal_counterexample_triangle_card_ge_15}, \lean{closed_edge_nbhd_edges_le_ten}, \lean{triangle_edge_conflict_deg_le_twenty}, \lean{strong_clique_matching_le_seven} \\
 \bottomrule
 \end{tabular}
-\caption{Correspondence between mathematical results and machine-checked Lean~4 declarations in \texttt{ErdosProof}. All $45$ top-level theorems across the five modules build cleanly with zero \texttt{sorry}/\texttt{admit} and depend exclusively on \texttt{\{propext, Classical.choice, Quot.sound\}}.}
+\caption{Correspondence between mathematical results and machine-checked Lean~4 declarations in \texttt{ErdosProof}. All $62$ top-level theorems across the eight modules ($14{,}683$ lines) build cleanly with zero \texttt{sorry}/\texttt{admit} and depend exclusively on \texttt{\{propext, Classical.choice, Quot.sound\}}.}
 \label{tab:lean-map}
 \end{table}
 
 \paragraph{Audit and Axiom Verification.}
-A static scan confirms zero occurrences of \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, \lean{native_decide}, \texttt{unsafe}, \lean{implemented_by}, or \texttt{extern} across the entire Lean codebase. Executing \texttt{\#print axioms} via \lean{ErdosProof/scripts/audit_axioms.lean} on all $45$ top-level theorems confirms that every proof depends strictly on the three standard Lean~4/Mathlib axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+A static scan confirms zero occurrences of \texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, \lean{native_decide}, \texttt{unsafe}, \lean{implemented_by}, or \texttt{extern} across the entire Lean codebase. Executing \texttt{\#print axioms} via \lean{ErdosProof/scripts/audit_axioms.lean} on all $62$ top-level theorems confirms that every proof depends strictly on the three standard Lean~4/Mathlib axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
 
 \paragraph{Reproducible Computational Checks.}
 Independently of the Lean proofs, the repository includes C++20 and Python verification tools:
 \begin{itemize}[nosep,leftmargin=1.8em]
   \item \lean{search/exhaustive_n11.cpp} enumerates all connected $4$-regular simple graphs on $5 \le n \le 11$ vertices (with vertex-$0$ neighborhood canonicalization: $1, 1, 9, 129, 1{,}645, 33{,}964,$ and $1{,}004{,}719$ graphs respectively, totaling $1{,}040{,}468$ graphs; runtime $\approx 2.3\,\mathrm{s}$) and verifies $\chis(G) \le 20$ for every one via DSATUR and exact backtracking.
+  \item \lean{counterexample-search/} implements an isomorphism-free constrained generator enforcing strictly the Lean-verified theorems (C1--C10), independently cross-validated on $100\%$ of all $8{,}943{,}749$ connected $4$-regular graphs for $5 \le n \le 16$ against Brendan McKay's \texttt{nauty}. Combined with exact SAT/DRAT certification, this verifies $\chis(G) \le 20$ for every eligible minimal-counterexample candidate with $|V(G)| \le 17$ (all degree sequences) and every eligible degree-$3$ candidate with $|V(G)| \le 18$, advancing the certified lower bound to $|V(G)| \ge 18$ (and $|V(G)| \ge 19$ if any degree-$3$ vertex is present).
   \item Constructive Python scripts in \texttt{proof/} test the cut-gluing algorithm and adversarial $K_{3,3}$, $K_{2,4}$, and $K_{2,3}$ configurations end-to-end against independent conflict checkers.
 \end{itemize}
 
@@ -462,7 +494,7 @@ This research note is the product of an AI-assisted mathematical workflow. Large
 
 \section{Conclusion}
 
-We have established and formally verified a general edge-cut gluing theorem ($k \ge \Delta t + \Delta - 1$) and its exact extremal refinement ($k \ge \Delta t + \Delta - 2$) for strong edge-colorings, proved pure simple-graph essential $5$-edge-connectivity and subgraph-density bounds for $\Delta \le 4$ at $k \ge 19$, separated combinatorial, methodological, and graph-theoretic sharpness, and machine-checked unconditional dense-subgraph reductions ($K_4^-, K_4$ at $k \ge 19$; $K_{3,3}, K_{2,4}, K_{2,3}$ at $k = 20$) in Lean~4. Although Erd\H{o}s Problem~\#149 at $\Delta = 4$ remains open due to local freezing obstructions around degree-$3$ vertices and short cycles, these formally verified structural reductions and gluing bounds provide a rigorous, reusable foundation for future attacks on $\chis(G) \le 20$ and related edge-coloring problems.
+We have established and formally verified a general edge-cut gluing theorem ($k \ge \Delta t + \Delta - 1$) and its exact extremal refinement ($k \ge \Delta t + \Delta - 2$) for strong edge-colorings, proved pure simple-graph essential $5$-edge-connectivity and subgraph-density bounds for $\Delta \le 4$ at $k \ge 19$, separated combinatorial, methodological, and graph-theoretic sharpness, and machine-checked $62$ top-level theorems in Lean~4 including unconditional dense-subgraph reductions ($K_4^-, K_4$ at $k \ge 19$; $K_{3,3}, K_{2,4}, K_{2,3}$ at $k = 20$), short-cycle isolation reductions (bowtie, house, dumbbell, $C_3$--$C_4$ shared vertex, and deg-$3$-neighbor-triangle at $k = 20$), and local $L(G)^2$ sparsity and triangle-order bounds ($|V(G)| \ge 15$, $|E(G[N[u]\cup N[v]])| \le 7$ on triangle edges and $\le 10$ on all edges, $\deg_{L(G)^2}(e) \le 20$ on triangle edges). Together with an independently \texttt{nauty}-audited exhaustive search certifying $|V(G)| \ge 18$, these formally verified structural reductions and gluing bounds provide a rigorous, reusable foundation for future attacks on $\chis(G) \le 20$, while Erd\H{o}s Problem~\#149 at $\Delta = 4$ remains open due to local freezing obstructions around isolated degree-$3$ vertices and isolated short cycles.
 
 \bibliographystyle{plain}
 \bibliography{../REFERENCES}

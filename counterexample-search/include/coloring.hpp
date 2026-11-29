@@ -110,7 +110,7 @@ inline SmallColorCheckResult check_small_k_colorable(const SmallGraph& g, int K 
     auto verify_col = [&](const int* c_arr, int k_lim) -> bool {
         for (int i = 0; i < m; ++i) {
             if (c_arr[i] < 0 || c_arr[i] >= k_lim) return false;
-            uint64_t nb = cadj[i] >> (i + 1);
+            uint64_t nb = (i + 1 < 64) ? (cadj[i] >> (i + 1)) : 0ULL;
             int j = i + 1;
             while (nb) {
                 int tz = __builtin_ctzll(nb);
